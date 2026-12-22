@@ -1,0 +1,6 @@
+{
+  "*": { "tone": "friendly", "allowed_actions": ["reattempt", "address_update", "prepaid", "rto"], "languages": ["en", "hinglish", "hi", "ta"] },
+  "Plum": { "tone": "formal" },
+  "Lenskart Lite": { "tone": "formal" },
+  "Wakefit": { "allowed_actions": ["reattempt", "address_update", "prepaid", "rto"] }
+}

@@ -1,0 +1,7 @@
+node_modules
+dist
+data
+eval/out
+.env
+.git
+pilot_pack/*.png
