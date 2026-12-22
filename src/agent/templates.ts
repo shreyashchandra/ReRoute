@@ -238,6 +238,12 @@ export const TEMPLATES = {
     hi: 'माफ़ कीजिए, अभी यह अपडेट नहीं हो पाया। मैंने इसे हमारी डिलीवरी टीम को भेज दिया है, वे जल्द ही आपसे पुष्टि करेंगे।',
     ta: 'மன்னிக்கவும், இப்போது இதைப் புதுப்பிக்க முடியவில்லை. எங்கள் டெலிவரி குழுவிடம் அனுப்பியுள்ளேன், அவர்கள் விரைவில் உறுதிப்படுத்துவார்கள்.',
   },
+  order_status: {
+    en: 'Here are your order details: {brand}, {item}, cash on delivery ₹{amount}, AWB {awb}. {prompt}',
+    hinglish: 'Aapke order ki details: {brand}, {item}, cash on delivery ₹{amount}, AWB {awb}. {prompt}',
+    hi: 'आपके ऑर्डर का विवरण: {brand}, {item}, कैश ऑन डिलीवरी ₹{amount}, AWB {awb}। {prompt}',
+    ta: 'உங்கள் ஆர்டர் விவரம்: {brand}, {item}, கேஷ் ஆன் டெலிவரி ₹{amount}, AWB {awb}. {prompt}',
+  },
   not_allowed: {
     en: "Sorry, that option isn't available for this order. {prompt}",
     hinglish: 'Maaf kijiye, is order ke liye yeh option available nahi hai. {prompt}',

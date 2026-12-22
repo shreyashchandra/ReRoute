@@ -53,7 +53,8 @@ NDR feed → spreadsheet → agents phone customers. About **35%** of customers 
 - 100% outcome accuracy, with the TMS clean and with 20% 500s plus 30% lost write responses injected.
 - 0 double bookings and 0 promise violations.
 - Replies match the customer's language 99.3% of the time. The misses are bare "STOP" messages, which have no language.
-- Cost is **₹0.20 per rescue**: rules handle all of them; the LLM fallback costs about ₹0.005 per call.
+- With ChatGPT reading every message (`gpt-4o-mini`, 447 calls): still 100% outcome accuracy, 99.3% language match, **₹0.21 per rescue** (LLM ₹2.87 for 300 conversations; the rest is messaging).
+- Rules only (the fallback if OpenAI is down): also 100% on this set, at ₹0.20 per rescue.
 
 **Week 1 of a real rollout, I'd measure:**
 - Reply rate by language and reason.
@@ -77,6 +78,6 @@ NDR feed → spreadsheet → agents phone customers. About **35%** of customers 
 | TMS outage or rate limit | Shared per-key limiter with writes ahead of polling; jittered exponential backoff; honours `Retry-After`. If a write stays unknown, it is handed to the desk rather than guessed. |
 | PII to third-party AI | The LLM is a fallback only and receives masked text (name, phone, pincode, house numbers). Address details never go to the LLM. Logs are scrubbed. |
 | False promises | Replies are approved templates, not generated text. A guard checks every outgoing bot and desk message. |
-| Hidden phrasings the rules miss | LLM fallback (OpenAI, JSON output) when rules find nothing. Otherwise the bot steers back to the question and, if needed, hands to the desk. |
+| Hidden phrasings the rules miss | ChatGPT reads every message for intent and language; the rules keep dates, addresses and safety. If unsure, the bot steers back to the question and, if needed, hands to the desk. |
 | Abuse or "never ordered" disputes | Close politely with the desk contact and no argument. For "never ordered", one gentle check, then RTO on confirmation. |
 | Messaging volume (2,000 NDRs) | At most `POLL_MAX_NEW` new conversations per cycle and exactly one reminder. |

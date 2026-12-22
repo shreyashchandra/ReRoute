@@ -85,6 +85,8 @@ describe('language detection', () => {
     ['कल शाम को भेज दीजिए', 'hi'],
     ['நாளை மாலை வாருங்கள்', 'ta'],
     ['STOP', null],
+    ['mere delivery info do?', 'hinglish'],
+    ['mera order kab aayega', 'hinglish'],
   ])('%s -> %s', (t, l) => expect(detectLang(t)).toBe(l));
 });
 

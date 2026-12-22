@@ -37,7 +37,7 @@ There are two extras for debugging. `GET /api/eval/conversations/{id}` returns t
 ## Tests and eval
 
 ```bash
-npm test                  # 96 tests: extraction in 4 languages, TMS client, engine, HTTP hooks, LLM masking, eval
+npm test                  # 101 tests: extraction in 4 languages, TMS client, engine, HTTP hooks, LLM masking, eval
 npm run eval              # 300 sample conversations against a fake TMS → eval/out/report.md
 npm run eval -- --chaos   # same, with 20% 500s and 30% lost write responses
 npm run eval -- --llm     # allow the OpenAI fallback (needs OPENAI_API_KEY)
@@ -47,8 +47,9 @@ Current results:
 
 | Run | Outcome accuracy | Double bookings | Promise violations | ₹ per rescue |
 |---|---|---|---|---|
-| Clean | **100%** (300/300) | 0 | 0 | ₹0.20 |
-| Chaos | **100%** | 0 | 0 | ₹0.20 |
+| Rules only, clean | **100%** (300/300) | 0 | 0 | ₹0.20 |
+| Rules only, chaos | **100%** | 0 | 0 | ₹0.20 |
+| ChatGPT reads every message (`--llm`) | **100%**, language match 99.3% | 0 | 0 | ₹0.21 |
 
 ## How the requirements map to code
 | Requirement | Where |
@@ -68,7 +69,7 @@ See [.env.example](.env.example). Key settings:
 - `TMS_API_KEY`: this deployment's own tenant key.
 - `EVAL_HOOKS`: turns on the test hooks.
 - `POLLER_ENABLED`: turns on polling of the NDR feed.
-- `OPENAI_API_KEY` / `OPENAI_MODEL`: the LLM fallback. Optional.
+- `OPENAI_API_KEY` / `OPENAI_MODEL` / `LLM_MODE`: ChatGPT reads every message (`primary`, the default) or only what the rules can't (`fallback`). Optional: without a key it runs on rules only.
 - `REMINDER_AFTER_MIN` / `HANDOFF_AFTER_MIN`: follow-up timing.
 - `OPS_PASSWORD`: basic auth for the console.
 

@@ -30,6 +30,8 @@ export const config = {
   // LLM (OpenAI). Only used when rules cannot read a message. Never sees raw PII.
   openaiApiKey: env.OPENAI_API_KEY ?? '',
   openaiModel: env.OPENAI_MODEL ?? 'gpt-4o-mini',
+  /** primary: the LLM reads every customer message (rules keep safety + validation). fallback: LLM only when rules find nothing. */
+  llmMode: (env.LLM_MODE === 'fallback' ? 'fallback' : 'primary') as 'primary' | 'fallback',
   openaiBaseUrl: (env.OPENAI_BASE_URL ?? 'https://api.openai.com/v1').replace(/\/$/, ''),
   llmInputUsdPer1M: num(env.LLM_INPUT_USD_PER_1M, 0.15),
   llmOutputUsdPer1M: num(env.LLM_OUTPUT_USD_PER_1M, 0.6),

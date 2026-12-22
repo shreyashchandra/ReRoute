@@ -2,11 +2,13 @@ import { config } from '../config.js';
 import { log } from '../log.js';
 import { maskPii, type KnownPii } from '../pii.js';
 import type { Slot } from './extract.js';
+import type { Lang } from './lang.js';
 
-export type LlmIntent = 'reattempt' | 'address_update' | 'prepaid' | 'rto' | 'discount' | 'abuse' | 'opt_out' | 'off_topic' | 'human' | 'yes' | 'no' | 'unclear';
+export type LlmIntent = 'reattempt' | 'address_update' | 'prepaid' | 'rto' | 'discount' | 'abuse' | 'opt_out' | 'off_topic' | 'human' | 'status' | 'yes' | 'no' | 'unclear';
 
 export interface LlmResult {
   intent: LlmIntent;
+  language: Lang | null;
   day_offset: number | null;
   slot: Slot | null;
   costInr: number;
@@ -14,14 +16,18 @@ export interface LlmResult {
 
 const SYSTEM = `You read one WhatsApp message from an Indian e-commerce customer whose cash-on-delivery parcel failed delivery.
 The message may be English, Hinglish (Hindi in Latin script), Hindi (Devanagari) or Tamil. Personal data is masked as <NAME>, <PHONE>, <PINCODE>, <HOUSE_NO>, <NUM>.
-Return JSON only: {"intent": one of ["reattempt","address_update","prepaid","rto","discount","abuse","opt_out","off_topic","human","yes","no","unclear"], "day_offset": integer days from today or null, "slot": "morning"|"afternoon"|"evening"|null}
-- reattempt: wants delivery again (maybe with a day/time). day_offset: today=0, tomorrow=1, day after tomorrow=2.
+Return JSON only: {"language": "en"|"hinglish"|"hi"|"ta" (the language the customer wrote in; hinglish = Hindi words in Latin script, even if mixed with English nouns), "intent": one of ["reattempt","address_update","prepaid","rto","discount","abuse","opt_out","off_topic","human","status","yes","no","unclear"], "day_offset": integer days from today or null, "slot": "morning"|"afternoon"|"evening"|null}
+- reattempt: wants delivery again (maybe with a day/time). day_offset: days from TODAY (given below): today=0, tomorrow/kal=1, day after tomorrow/parso=2; for a weekday name count forward from today. Slot: morning 9-12, afternoon 12-4, evening 4-8 (after work = evening).
 - address_update: giving or correcting an address. prepaid: wants to pay online/UPI. rto: does not want it / never ordered / cancel.
 - discount: asks for discount, refund, free delivery. abuse: insults. opt_out: asks to stop messages. off_topic: unrelated.
-- human: wants a person. yes/no: plain confirmation or denial. unclear: anything else.`;
+- status: asks about the order/delivery details or where the parcel is. human: wants a person. yes/no: plain confirmation or denial. unclear: anything else.`;
 
 /** Fallback reader for messages the rules can't place. Text is PII-masked before it leaves this process. */
-export async function llmClassify(text: string, known: KnownPii, context: { reason: string; awaiting: string }): Promise<LlmResult | null> {
+export async function llmClassify(
+  text: string,
+  known: KnownPii,
+  context: { reason: string; awaiting: string; today?: string },
+): Promise<LlmResult | null> {
   if (!config.openaiApiKey) return null;
   const masked = maskPii(text, known);
   const ctrl = new AbortController();
@@ -34,11 +40,11 @@ export async function llmClassify(text: string, known: KnownPii, context: { reas
       body: JSON.stringify({
         model: config.openaiModel,
         temperature: 0,
-        max_tokens: 60,
+        max_tokens: 80,
         response_format: { type: 'json_object' },
         messages: [
           { role: 'system', content: SYSTEM },
-          { role: 'user', content: `Failure reason: ${context.reason}. We are waiting for: ${context.awaiting}.\nCustomer message: """${masked}"""` },
+          { role: 'user', content: `Today: ${context.today ?? 'unknown'} (IST). Failure reason: ${context.reason}. Our last question / what we are waiting for: ${context.awaiting}.\nCustomer message: """${masked}"""` },
         ],
       }),
     });
@@ -55,7 +61,8 @@ export async function llmClassify(text: string, known: KnownPii, context: { reas
     const costUsd = (u.prompt_tokens * config.llmInputUsdPer1M + u.completion_tokens * config.llmOutputUsdPer1M) / 1e6;
     const slot = ['morning', 'afternoon', 'evening'].includes(String(parsed.slot)) ? (parsed.slot as Slot) : null;
     const day = Number.isInteger(parsed.day_offset) ? (parsed.day_offset as number) : null;
-    return { intent: (parsed.intent as LlmIntent) ?? 'unclear', day_offset: day, slot, costInr: costUsd * config.usdToInr };
+    const language = ['en', 'hinglish', 'hi', 'ta'].includes(String(parsed.language)) ? (parsed.language as Lang) : null;
+    return { intent: (parsed.intent as LlmIntent) ?? 'unclear', language, day_offset: day, slot, costInr: costUsd * config.usdToInr };
   } catch (e) {
     log.warn('llm.failed', { err: String((e as Error).message) });
     return null;

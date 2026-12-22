@@ -15,6 +15,8 @@ export interface Signals {
   discount: boolean;
   human: boolean;
   offTopic: boolean;
+  /** Asking what this is about / order details / where the parcel is. */
+  status: boolean;
   yes: boolean;
   no: boolean;
   rto: boolean;
@@ -55,6 +57,12 @@ const HUMAN: (RegExp | string)[] = [
   /\b(human|real person|talk to (a |an )?(person|agent|someone)|customer care|executive|call me|speak to someone)\b/,
   /\b(insaan|kisi se baat|call karo|phone karo)\b/,
   'इंसान', 'किसी से बात', 'कॉल करो', 'कॉल कीजिए', 'மனிதர்', 'அழைக்கவும்',
+];
+
+const STATUS: (RegExp | string)[] = [
+  /\b(info|information|details?|status|track(ing)?|where is my|which order|what order|what is this|kya order|kaunsa order|order kya|kab aayega|kab ayega|kab aaega|kahan hai|kidhar hai|kya hai ye|ye kya hai)\b/,
+  'जानकारी', 'विवरण', 'कौन सा ऑर्डर', 'कब आएगा', 'कहाँ है', 'यह क्या है', 'स्टेटस',
+  'விவரம்', 'தகவல்', 'எந்த ஆர்டர்', 'எப்போது வரும்', 'எங்கே இருக்கிறது', 'இது என்ன',
 ];
 
 const OFF_TOPIC: (RegExp | string)[] = [
@@ -285,6 +293,7 @@ export function extractSignals(raw: string, opts: { at?: number; addressContext?
     discount: any(t, DISCOUNT),
     human: any(t, HUMAN),
     offTopic: any(t, OFF_TOPIC),
+    status: any(t, STATUS),
     yes: any(t, YES),
     no: any(t, NO),
     rto: any(t, RTO),

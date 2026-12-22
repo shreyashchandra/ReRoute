@@ -98,6 +98,13 @@ describe('conversations (phrasings beyond the sample set)', () => {
     expect(r.ship().next_attempt?.slot).toBe('evening');
   });
 
+  it('order-details question: answers with details in the customer language, then asks again', async () => {
+    const r = await talk('CUSTOMER_NOT_REACHABLE', ['mere delivery info do?', 'kal shaam', 'haan']);
+    expect(r.replies[0][0]).toMatch(/Aapke order ki details/);
+    expect(r.replies[0][0]).toMatch(/Din batayein/);
+    expect(r.ship().next_attempt?.slot).toBe('evening');
+  });
+
   it('off-topic: steers back, no write', async () => {
     const r = await talk('CUSTOMER_NOT_REACHABLE', ['who won the match today?']);
     expect(r.replies[0][0]).toMatch(/only help with your/);

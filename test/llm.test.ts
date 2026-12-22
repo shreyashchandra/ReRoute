@@ -11,6 +11,7 @@ let fake: FakeTms;
 let teardown: () => Promise<void>;
 let llm: Server;
 const prompts: string[] = [];
+let reply: Record<string, unknown> = { intent: 'reattempt', language: 'en', day_offset: 1, slot: 'evening' };
 
 beforeEach(async () => {
   ({ fake, teardown } = await setup());
@@ -22,7 +23,7 @@ beforeEach(async () => {
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(
         JSON.stringify({
-          choices: [{ message: { content: JSON.stringify({ intent: 'reattempt', day_offset: 1, slot: 'evening' }) } }],
+          choices: [{ message: { content: JSON.stringify(reply) } }],
           usage: { prompt_tokens: 400, completion_tokens: 20 },
         }),
       );
@@ -34,11 +35,15 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   config.openaiApiKey = '';
+  config.llmMode = 'primary';
+  prompts.length = 0;
   await new Promise((r) => llm.close(r));
   await teardown();
 });
 
-it('uses the OpenAI fallback only when rules fail, with PII masked, and tracks cost', async () => {
+it('fallback mode: OpenAI only when rules fail, with PII masked, and tracks cost', async () => {
+  config.llmMode = 'fallback';
+  reply = { intent: 'reattempt', language: 'en', day_offset: 1, slot: 'evening' };
   const ndr = fake.makeNdr(KEY, { reason_code: 'CUSTOMER_NOT_REACHABLE', customer: { name: 'Ravi Kumar', phone: '9876543210', preferred_language: 'en' } });
   const s = await startConversation({ apiKey: KEY, awb: ndr.awb, source: 'eval' });
 
@@ -59,4 +64,37 @@ it('uses the OpenAI fallback only when rules fail, with PII masked, and tracks c
   expect(c.llm_calls).toBe(1);
   expect(c.llm_cost_inr).toBeGreaterThan(0);
   expect(c.llm_cost_inr).toBeLessThan(0.1);
+});
+
+it('primary mode: OpenAI reads every message and picks intent + language ("mere delivery info do?")', async () => {
+  config.llmMode = 'primary';
+  const ndr = fake.makeNdr(KEY, { reason_code: 'CUSTOMER_NOT_REACHABLE', customer: { name: 'Ravi Kumar', phone: '9876543210', preferred_language: 'en' } });
+  const s = await startConversation({ apiKey: KEY, awb: ndr.awb, source: 'eval' });
+
+  reply = { intent: 'status', language: 'hinglish', day_offset: null, slot: null };
+  const r1 = await handleCustomerMessage(s.conversation.id, 'mere delivery info do?');
+  expect(r1[0]).toMatch(/Aapke order ki details/);
+  expect(r1[0]).toContain(ndr.awb);
+
+  // Rules' date beats a wrong LLM date; the LLM still decides the intent.
+  reply = { intent: 'reattempt', language: 'hinglish', day_offset: 3, slot: null };
+  const r2 = await handleCustomerMessage(s.conversation.id, 'acha toh kal shaam bhej do');
+  expect(r2[0]).toMatch(/shaam/);
+  reply = { intent: 'yes', language: 'hinglish', day_offset: null, slot: null };
+  await handleCustomerMessage(s.conversation.id, 'theek hai');
+  expect(fake.shipment(KEY, ndr.awb)!.next_attempt).toEqual({ date: '2026-12-22', slot: 'evening' });
+  expect(prompts).toHaveLength(3);
+  // The context sent to OpenAI has today's date but no customer PII.
+  const ctx = JSON.parse(prompts[2]).messages[1].content as string;
+  expect(ctx).toMatch(/Today: 2026-12-21 Monday/);
+  expect(ctx).not.toMatch(/Ravi|9876543210/);
+});
+
+it('primary mode: STOP never waits for the LLM', async () => {
+  config.llmMode = 'primary';
+  const ndr = fake.makeNdr(KEY, { reason_code: 'CUSTOMER_NOT_REACHABLE' });
+  const s = await startConversation({ apiKey: KEY, awb: ndr.awb, source: 'eval' });
+  await handleCustomerMessage(s.conversation.id, 'STOP');
+  expect(prompts).toHaveLength(0);
+  expect(getConversation(s.conversation.id)!.state).toBe('opted_out');
 });

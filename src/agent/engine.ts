@@ -23,7 +23,7 @@ import { brandConfig, replyLang } from './brands.js';
 import { extractSignals, slotPassedToday, type Signals } from './extract.js';
 import { promiseViolation } from './guard.js';
 import { defaultLangForCity, detectLang, normalizeLang, type Lang } from './lang.js';
-import { llmClassify } from './llm.js';
+import { llmClassify, type LlmResult } from './llm.js';
 import { formatDate, greeting, reasonPrompt, render, SLOT_LABEL, type TemplateKey } from './templates.js';
 import { emit } from '../events.js';
 
@@ -200,16 +200,15 @@ async function process(c: Conversation, text: string, out: string[]) {
   if (c.state === 'opted_out') return; // never message an opted-out customer again
   if (c.takeover) return; // a human has the conversation
 
+  // Script detection is certain for Hindi/Tamil; Latin-script messages may be refined by the LLM below.
   const detected = detectLang(text);
-  if (detected) {
-    const lang = replyLang(c.brand, detected);
-    if (lang !== c.language) setState(c, { language: lang });
-  }
+  if (detected) setLanguage(c, detected);
 
   let pending = pendingOf(c);
   const addressContext = pending.action === 'address_update' || (c.reason_code === 'ADDRESS_ISSUE' && !pending.action);
   const sig = extractSignals(text, { at: t, addressContext });
 
+  // ---- Hard safety rules: deterministic, never delegated to the LLM ----
   if (sig.stop) return optOut(c, out);
   if (sig.abuse) return closePolitely(c, out);
   if (c.state === 'closed') return;
@@ -219,21 +218,33 @@ async function process(c: Conversation, text: string, out: string[]) {
     addTimeline(c, 'BOT_RESUMED', { reason: 'customer replied after handoff' });
     setState(c, { state: pending.action ? 'collecting' : 'awaiting', handoff_reason: null });
   }
-  if (sig.discount) {
-    savePending(c, pending, 'collecting');
-    addTimeline(c, 'DISCOUNT_REQUEST_DECLINED');
-    return say(c, 'no_promise', out);
+  if (sig.discount) return declineDiscount(c, pending, out);
+
+  // Rules' reading of concrete details (dates, slots, address, pincode). These are validated before any write.
+  const upd = proposalFrom(sig, pending, c, text);
+
+  // ---- Understanding: in primary mode the LLM reads every message ----
+  let llmTried = false;
+  if (config.llmMode === 'primary') {
+    llmTried = true;
+    const llm = await askLlm(c, text, pending, 'primary');
+    if (llm) {
+      // The script is a fact, so code decides it. For Latin-script text the LLM only picks English vs Hinglish
+      // (it tends to call Romanised Hindi "hi", which would make us answer in Devanagari).
+      if (llm.language && detected !== 'hi' && detected !== 'ta' && detected !== null) {
+        setLanguage(c, llm.language === 'en' ? 'en' : llm.language === 'ta' ? detected : 'hinglish');
+      }
+      if (await actOnLlm(c, llm, sig, upd, pending, out)) return;
+    }
   }
 
-  const upd = proposalFrom(sig, pending, c, text);
+  // ---- Rules path (LLM off, unavailable, or unsure) ----
+  if (!upd && sig.status && c.state !== 'confirming') return orderStatus(c, pending, out);
   if (upd) return evaluate(c, upd, out);
 
   if (c.state === 'confirming' && pending.action) {
     if (sig.yes && !sig.no) return execute(c, pending, out);
-    if (sig.no) {
-      savePending(c, { ...pending, ...(pending.action === 'reattempt' ? { date: undefined, day_offset: undefined, slot: undefined } : {}) }, 'collecting');
-      return say(c, 'ask_change', out);
-    }
+    if (sig.no) return askChange(c, pending, out);
   } else if (!sig.offTopic) {
     if (sig.cashIssue) {
       savePending(c, pending, 'collecting');
@@ -243,48 +254,10 @@ async function process(c: Conversation, text: string, out: string[]) {
     if (sig.no && !sig.yes && c.state === 'awaiting') return evaluate(c, { action: 'rto', reason: 'customer declined delivery' }, out);
   }
 
-  // Rules could not place the message: ask the LLM (masked text), if configured.
-  const llm = await llmClassify(
-    text,
-    { name: c.customer_name ?? undefined, addressLine: safeJson(c.address_json)?.line1 },
-    { reason: c.reason_code, awaiting: c.state === 'confirming' ? `yes/no to confirm ${pending.action}` : 'delivery instructions' },
-  );
-  if (llm) {
-    setState(c, { llm_calls: c.llm_calls + 1, llm_cost_inr: c.llm_cost_inr + llm.costInr });
-    addTimeline(c, 'LLM_FALLBACK', { intent: llm.intent, cost_inr: Number(llm.costInr.toFixed(4)) });
-    switch (llm.intent) {
-      case 'opt_out':
-        return optOut(c, out);
-      case 'abuse':
-        return closePolitely(c, out);
-      case 'discount':
-        savePending(c, pending, 'collecting');
-        return say(c, 'no_promise', out);
-      case 'human':
-        return handoff(c, out, 'customer_asked_for_human');
-      case 'yes':
-        if (c.state === 'confirming' && pending.action) return execute(c, pending, out);
-        break;
-      case 'no':
-        if (c.state === 'confirming') {
-          savePending(c, pending, 'collecting');
-          return say(c, 'ask_change', out);
-        }
-        break;
-      case 'prepaid':
-        return evaluate(c, { action: 'prepaid' }, out);
-      case 'rto':
-        return evaluate(c, { action: 'rto', reason: 'customer declined delivery' }, out);
-      case 'reattempt':
-        pending = pending.action === 'reattempt' ? pending : { action: 'reattempt' };
-        if (llm.day_offset !== null) pending = { ...pending, day_offset: llm.day_offset, date: istDate(llm.day_offset) };
-        if (llm.slot) pending = { ...pending, slot: llm.slot };
-        return evaluate(c, pending, out);
-      case 'address_update':
-        // Address details never go through the LLM; ask in the structured form.
-        savePending(c, { action: 'address_update' }, 'collecting');
-        return say(c, 'ask_address', out);
-    }
+  // Fallback mode: rules found nothing, so ask the LLM now.
+  if (!llmTried) {
+    const llm = await askLlm(c, text, pending, 'fallback');
+    if (llm && (await actOnLlm(c, llm, sig, null, pending, out))) return;
   }
 
   if (c.state === 'confirming') return say(c, 'clarify_confirm', out);
@@ -292,6 +265,113 @@ async function process(c: Conversation, text: string, out: string[]) {
   if (c.state === 'awaiting') setState(c, { state: 'collecting' });
   addTimeline(c, 'REDIRECTED');
   return say(c, 'redirect', out, { prompt: currentPrompt(c, pending) });
+}
+
+function setLanguage(c: Conversation, lang: Lang) {
+  const l = replyLang(c.brand, lang);
+  if (l !== c.language) setState(c, { language: l });
+}
+
+function declineDiscount(c: Conversation, pending: Pending, out: string[]) {
+  savePending(c, pending, 'collecting');
+  addTimeline(c, 'DISCOUNT_REQUEST_DECLINED');
+  return say(c, 'no_promise', out);
+}
+
+function askChange(c: Conversation, pending: Pending, out: string[]) {
+  savePending(c, { ...pending, ...(pending.action === 'reattempt' ? { date: undefined, day_offset: undefined, slot: undefined } : {}) }, 'collecting');
+  return say(c, 'ask_change', out);
+}
+
+/** What we last asked, in words the LLM can use, without any customer PII. */
+function awaitingText(c: Conversation, p: Pending): string {
+  if (c.state === 'confirming') {
+    if (p.action === 'reattempt') return `yes/no: confirm re-delivery on ${p.date} (${p.slot})`;
+    if (p.action === 'address_update') return 'yes/no: confirm the corrected address (details withheld)';
+    if (p.action === 'prepaid') return 'yes/no: confirm switching to online payment';
+    if (p.action === 'rto') return 'yes/no: confirm returning the order to the seller';
+  }
+  if (p.action === 'reattempt') return p.day_offset === undefined ? (p.slot ? 'which day for delivery' : 'day and time slot for delivery') : 'time slot (morning/afternoon/evening)';
+  if (p.action === 'address_update') return 'missing parts of the address (house number, landmark, pincode)';
+  return { CUSTOMER_NOT_REACHABLE: 'whether they want it, and a day + slot', ADDRESS_ISSUE: 'full address with landmark and pincode', FUTURE_DELIVERY_REQUESTED: 'day + slot for delivery', CUSTOMER_REFUSED: 'whether they want it (re-delivery) or return it', COD_NOT_READY: 'pay online, or a day + slot to come again with cash' }[c.reason_code] ?? 'delivery instructions';
+}
+
+async function askLlm(c: Conversation, text: string, pending: Pending, mode: 'primary' | 'fallback') {
+  const wd = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][istWeekday(0)];
+  const llm = await llmClassify(
+    text,
+    { name: c.customer_name ?? undefined, addressLine: safeJson(c.address_json)?.line1 },
+    { reason: c.reason_code, awaiting: awaitingText(c, pending), today: `${istDate(0)} ${wd}` },
+  );
+  if (llm) {
+    setState(c, { llm_calls: c.llm_calls + 1, llm_cost_inr: c.llm_cost_inr + llm.costInr });
+    addTimeline(c, 'LLM_UNDERSTOOD', { mode, intent: llm.intent, language: llm.language, day_offset: llm.day_offset, slot: llm.slot, cost_inr: Number(llm.costInr.toFixed(4)) });
+  }
+  return llm;
+}
+
+/**
+ * Act on the LLM's reading. Concrete details found by the rules (dates, slots, address, pincode)
+ * win over the LLM's; the LLM fills gaps and decides the intent. Returns false to let the rules decide.
+ */
+async function actOnLlm(c: Conversation, llm: LlmResult, sig: Signals, upd: Pending | null, pending: Pending, out: string[]): Promise<boolean> {
+  const confirming = c.state === 'confirming' && !!pending.action;
+  const run = async (p: Promise<void> | void) => {
+    await p;
+    return true;
+  };
+  switch (llm.intent) {
+    case 'opt_out':
+      return run(optOut(c, out));
+    case 'abuse':
+      return run(closePolitely(c, out));
+    case 'discount':
+      return run(declineDiscount(c, pending, out));
+    case 'human':
+      return run(handoff(c, out, 'customer_asked_for_human'));
+    case 'status':
+      return confirming ? false : run(orderStatus(c, pending, out));
+    case 'off_topic':
+      if (upd) return false;
+      if (c.state === 'awaiting') setState(c, { state: 'collecting' });
+      addTimeline(c, 'REDIRECTED');
+      return run(say(c, 'redirect', out, { prompt: currentPrompt(c, pending) }));
+    case 'yes':
+      if (!confirming) return false;
+      return run(upd && changed(pending, upd) ? evaluate(c, upd, out) : execute(c, pending, out));
+    case 'no':
+      if (!confirming || upd) return false;
+      return run(askChange(c, pending, out));
+    case 'prepaid':
+      return run(evaluate(c, { action: 'prepaid' }, out));
+    case 'rto':
+      if (upd && upd.action !== 'rto') return false;
+      return run(evaluate(c, { action: 'rto', reason: 'customer does not want the order' }, out));
+    case 'reattempt': {
+      let p: Pending = upd?.action === 'reattempt' ? upd : pending.action === 'reattempt' ? { ...pending } : { action: 'reattempt' };
+      if (sig.dayOffset === undefined && llm.day_offset !== null && llm.day_offset >= 0 && llm.day_offset < 60) p = { ...p, day_offset: llm.day_offset, date: istDate(llm.day_offset) };
+      if (!sig.slot && llm.slot) p = { ...p, slot: llm.slot };
+      return run(evaluate(c, p, out));
+    }
+    case 'address_update':
+      // Address details are read by rules only: they never go to the LLM.
+      if (upd?.action === 'address_update') return run(evaluate(c, upd, out));
+      if (pending.action === 'address_update') return run(evaluate(c, pending, out));
+      savePending(c, { action: 'address_update' }, 'collecting');
+      return run(say(c, 'ask_address', out));
+    default:
+      return false;
+  }
+}
+
+function changed(a: Pending, b: Pending) {
+  return (['action', 'date', 'slot', 'line1', 'landmark', 'pincode'] as const).some((k) => b[k] !== undefined && a[k] !== b[k]);
+}
+
+function orderStatus(c: Conversation, pending: Pending, out: string[]) {
+  if (c.state === 'awaiting') setState(c, { state: 'collecting' });
+  addTimeline(c, 'ORDER_DETAILS_SHARED');
+  return say(c, 'order_status', out, { awb: c.awb, prompt: currentPrompt(c, pending) });
 }
 
 function safeJson(s: string | null): { line1?: string } | null {
