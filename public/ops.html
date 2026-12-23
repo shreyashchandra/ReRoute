@@ -61,6 +61,7 @@
 <body>
 <header>
   <h1>NDR desk</h1><span class="live" id="live">connecting…</span>
+  <span id="llm" style="font-size:12px"></span>
   <span class="sp"></span>
   <button id="poll" title="Pull new NDRs from the TMS feed now">Poll TMS now</button>
   <button id="fu" title="Send due reminders and hand silent customers to the desk">Run follow-ups</button>
@@ -127,7 +128,7 @@ async function loadList() {
     <td><span class="badge st-${c.state}">${c.state.replace('_',' ')}</span>${c.takeover ? ' <span class="badge tk">human</span>' : ''}</td>
     <td>${outcomeText(c)}</td><td>${ago(c.updated_at)}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">No conversations yet. Poll the TMS or start one from the demo page.</td></tr>';
 }
-function evClass(e) { return /TMS_WRITE_OK|RESOLVED|OPTED_OUT/.test(e) ? 'tms' : /REJECTED|UNKNOWN|BLOCKED|HANDED|CLOSED|GUARD/.test(e) ? 'warn' : ''; }
+function evClass(e) { return /TMS_WRITE_OK|RESOLVED|OPTED_OUT/.test(e) ? 'tms' : /REJECTED|UNKNOWN|UNAVAILABLE|BLOCKED|HANDED|CLOSED|GUARD/.test(e) ? 'warn' : ''; }
 function nextDays() { const out = []; for (let i = 0; i <= 3; i++) { const d = new Date(Date.now() + i * 864e5); const iso = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(d); if (new Date(iso + 'T00:00:00Z').getUTCDay() !== 0) out.push(iso); } return out; }
 async function loadDetail() {
   if (!selected) return;
@@ -164,7 +165,14 @@ async function loadDetail() {
   $('#a-rto').onclick = () => confirm('Confirm return to origin for ' + c.awb + '?') && act(() => api(`/api/ops/conversations/${c.id}/actions`, { method:'POST', body: JSON.stringify({ action:'rto', reason:'confirmed by desk' }) }), 'RTO written to TMS');
   $('#compose').onsubmit = (e) => { e.preventDefault(); const t = $('#say').value.trim(); if (!t) return; act(() => api(`/api/ops/conversations/${c.id}/messages`, { method:'POST', body: JSON.stringify({ text: t }) }), 'Sent'); };
 }
-async function refresh() { await Promise.all([loadMetrics(), loadList()]); if (selected) await loadDetail(); }
+async function loadHealth() {
+  const h = await fetch('/health').then((r) => r.json()).catch(() => null);
+  const el = $('#llm'); if (!h || !h.llm) return;
+  if (!h.llm.configured) { el.textContent = 'ChatGPT: off (rules only)'; el.style.color = '#5b6575'; }
+  else if (h.llm.working === false) { el.textContent = '⚠ ChatGPT failing (' + h.llm.last_error + '): rules only'; el.style.color = '#b42318'; }
+  else { el.textContent = 'ChatGPT: ' + h.llm.model + (h.llm.working ? ' ✓' : ''); el.style.color = '#128c7e'; }
+}
+async function refresh() { await Promise.all([loadMetrics(), loadList(), loadHealth()]); if (selected) await loadDetail(); }
 $('#rows').onclick = (e) => { const tr = e.target.closest('tr[data-id]'); if (!tr) return; selected = tr.dataset.id; document.querySelectorAll('tr.sel').forEach((x) => x.classList.remove('sel')); tr.classList.add('sel'); loadDetail(); };
 for (const id of ['#f-state','#f-reason','#f-lang']) $(id).onchange = loadList;
 for (const id of ['#f-brand','#f-q']) $(id).oninput = () => { clearTimeout(loadList.h); loadList.h = setTimeout(loadList, 250); };

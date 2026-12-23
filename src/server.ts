@@ -16,6 +16,7 @@ import { writesFor } from './writeback.js';
 import { agentAction, agentMessage, handleCustomerMessage, NotFoundError, runFollowUps, setTakeover, startConversation } from './agent/engine.js';
 import { getTms, TmsError } from './tms/client.js';
 import { allBrandConfigs } from './agent/brands.js';
+import { llmStatus } from './agent/llm.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const publicDir = [join(here, '..', 'public'), join(here, '..', '..', 'public')].find((p) => existsSync(p))!;
@@ -73,7 +74,12 @@ export async function buildServer() {
     if (!ok) return reply.code(401).header('www-authenticate', 'Basic realm="Dellivery ops"').send({ error: 'unauthorized' });
   };
 
-  app.get('/health', async () => ({ ok: true, eval_hooks: config.evalHooks, poller: config.pollerEnabled, llm: !!config.openaiApiKey }));
+  app.get('/health', async () => ({
+    ok: true,
+    eval_hooks: config.evalHooks,
+    poller: config.pollerEnabled,
+    llm: { configured: !!config.openaiApiKey, mode: config.llmMode, model: config.openaiModel, working: llmStatus.ok, last_error: llmStatus.last_error },
+  }));
 
   // ---------- pages ----------
   app.get('/', (_req, reply) => reply.sendFile('index.html'));

@@ -22,6 +22,14 @@ Return JSON only: {"language": "en"|"hinglish"|"hi"|"ta" (the language the custo
 - discount: asks for discount, refund, free delivery. abuse: insults. opt_out: asks to stop messages. off_topic: unrelated.
 - status: asks about the order/delivery details or where the parcel is. human: wants a person. yes/no: plain confirmation or denial. unclear: anything else.`;
 
+/** Last LLM failure, surfaced on /health and in conversation timelines so a silent fallback is visible. */
+export const llmStatus: { ok: boolean | null; last_error: string | null; at: number | null } = { ok: null, last_error: null, at: null };
+function fail(reason: string) {
+  llmStatus.ok = false;
+  llmStatus.last_error = reason;
+  llmStatus.at = Date.now();
+}
+
 /** Fallback reader for messages the rules can't place. Text is PII-masked before it leaves this process. */
 export async function llmClassify(
   text: string,
@@ -49,7 +57,9 @@ export async function llmClassify(
       }),
     });
     if (!res.ok) {
-      log.warn('llm.error', { status: res.status });
+      const body = (await res.json().catch(() => ({}))) as { error?: { code?: string; message?: string } };
+      fail(`${res.status} ${body.error?.code ?? ''}`.trim());
+      log.warn('llm.error', { status: res.status, code: body.error?.code });
       return null;
     }
     const data = (await res.json()) as {
@@ -57,6 +67,9 @@ export async function llmClassify(
       usage?: { prompt_tokens: number; completion_tokens: number };
     };
     const parsed = JSON.parse(data.choices[0].message.content) as Partial<LlmResult>;
+    llmStatus.ok = true;
+    llmStatus.last_error = null;
+    llmStatus.at = Date.now();
     const u = data.usage ?? { prompt_tokens: 0, completion_tokens: 0 };
     const costUsd = (u.prompt_tokens * config.llmInputUsdPer1M + u.completion_tokens * config.llmOutputUsdPer1M) / 1e6;
     const slot = ['morning', 'afternoon', 'evening'].includes(String(parsed.slot)) ? (parsed.slot as Slot) : null;
@@ -64,6 +77,7 @@ export async function llmClassify(
     const language = ['en', 'hinglish', 'hi', 'ta'].includes(String(parsed.language)) ? (parsed.language as Lang) : null;
     return { intent: (parsed.intent as LlmIntent) ?? 'unclear', language, day_offset: day, slot, costInr: costUsd * config.usdToInr };
   } catch (e) {
+    fail(String((e as Error).message).slice(0, 80));
     log.warn('llm.failed', { err: String((e as Error).message) });
     return null;
   } finally {

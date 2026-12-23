@@ -23,7 +23,7 @@ import { brandConfig, replyLang } from './brands.js';
 import { extractSignals, slotPassedToday, type Signals } from './extract.js';
 import { promiseViolation } from './guard.js';
 import { defaultLangForCity, detectLang, normalizeLang, type Lang } from './lang.js';
-import { llmClassify, type LlmResult } from './llm.js';
+import { llmClassify, llmStatus, type LlmResult } from './llm.js';
 import { formatDate, greeting, reasonPrompt, render, SLOT_LABEL, type TemplateKey } from './templates.js';
 import { emit } from '../events.js';
 
@@ -322,6 +322,8 @@ async function askLlm(c: Conversation, text: string, pending: Pending, mode: 'pr
   if (llm) {
     setState(c, { llm_calls: c.llm_calls + 1, llm_cost_inr: c.llm_cost_inr + llm.costInr });
     addTimeline(c, 'LLM_UNDERSTOOD', { mode, intent: llm.intent, language: llm.language, day_offset: llm.day_offset, slot: llm.slot, cost_inr: Number(llm.costInr.toFixed(4)) });
+  } else if (config.openaiApiKey) {
+    addTimeline(c, 'LLM_UNAVAILABLE', { mode, error: llmStatus.last_error, fallback: 'rules only' });
   }
   return llm;
 }
