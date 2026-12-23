@@ -19,7 +19,8 @@ import { allBrandConfigs } from './agent/brands.js';
 import { llmStatus } from './agent/llm.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const publicDir = [join(here, '..', 'public'), join(here, '..', '..', 'public')].find((p) => existsSync(p))!;
+// The React app (web/) is built into web/dist. Works from src/ (tsx) and dist/src/ (compiled).
+const webDir = [join(here, '..', 'web', 'dist'), join(here, '..', '..', 'web', 'dist')].find((p) => existsSync(join(p, 'index.html')));
 
 function publicConv(c: Conversation) {
   return {
@@ -63,7 +64,9 @@ function errorReply(reply: FastifyReply, e: unknown) {
 export async function buildServer() {
   getDb();
   const app = Fastify({ logger: false, bodyLimit: 1_000_000 });
-  await app.register(fastifyStatic, { root: publicDir, prefix: '/static/' });
+  if (webDir) await app.register(fastifyStatic, { root: webDir, prefix: '/', wildcard: false, index: false });
+  const sendApp = (reply: FastifyReply) =>
+    webDir ? reply.type('text/html').sendFile('index.html') : reply.code(503).type('text/plain').send('UI not built. Run: npm run build');
 
   // ---------- auth for ops ----------
   const opsAuth = async (req: FastifyRequest, reply: FastifyReply) => {
@@ -82,9 +85,15 @@ export async function buildServer() {
   }));
 
   // ---------- pages ----------
-  app.get('/', (_req, reply) => reply.sendFile('index.html'));
-  app.get('/ops', { preHandler: opsAuth }, (_req, reply) => reply.sendFile('ops.html'));
-  app.get('/chat/:id', (_req, reply) => reply.sendFile('chat.html'));
+  // ---------- pages (one React app; the router picks the page) ----------
+  app.get('/', (_req, reply) => sendApp(reply));
+  app.get('/try', (_req, reply) => sendApp(reply));
+  app.get('/ops', { preHandler: opsAuth }, (_req, reply) => sendApp(reply));
+  app.get('/chat/:id', (_req, reply) => sendApp(reply));
+  app.setNotFoundHandler((req, reply) => {
+    if (req.method === 'GET' && !req.url.startsWith('/api/') && !/\.[a-z0-9]+$/i.test(req.url.split('?')[0])) return sendApp(reply);
+    return reply.code(404).send({ error: 'not found' });
+  });
 
   // ---------- test hooks (exact paths; on only with EVAL_HOOKS=1) ----------
   if (config.evalHooks) {
@@ -137,6 +146,7 @@ export async function buildServer() {
       awb: c.awb,
       state: c.state,
       language: c.language,
+      reason_code: c.reason_code,
       messages: getMessages(c.id).filter((m) => m.sender !== 'system').map((m) => ({ sender: m.sender, text: m.text, at: m.at })),
     };
   });

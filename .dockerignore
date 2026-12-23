@@ -5,3 +5,4 @@ eval/out
 .env
 .git
 pilot_pack/*.png
+web/dist

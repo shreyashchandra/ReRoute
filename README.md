@@ -57,7 +57,7 @@ Current results:
 | M2 TMS client: retries, backoff, rate limit, pagination, idempotent writes | [src/tms/client.ts](src/tms/client.ts), [src/tms/rateLimiter.ts](src/tms/rateLimiter.ts), [src/writeback.ts](src/writeback.ts) |
 | M3 Conversation agent: per reason, multilingual, confirm-back, one reminder, polite close | [src/agent/engine.ts](src/agent/engine.ts), [src/agent/extract.ts](src/agent/extract.ts), [src/agent/templates.ts](src/agent/templates.ts) |
 | M4 Write-back and per-shipment timeline | [src/writeback.ts](src/writeback.ts), `timeline` table, `/api/ops/conversations/:id` |
-| M5 Ops console: live list, filters, conversation view, takeover, metrics | [public/ops.html](public/ops.html), [src/metrics.ts](src/metrics.ts) |
+| M5 Ops console: live list, filters, conversation view, takeover, metrics | [web/src/pages/Ops.tsx](web/src/pages/Ops.tsx), [src/metrics.ts](src/metrics.ts) |
 | M6 Safety: PII masking, no promises, STOP | [src/pii.ts](src/pii.ts), [src/log.ts](src/log.ts), [src/agent/guard.ts](src/agent/guard.ts) |
 | G1 Eval harness and ₹ per rescue | [src/eval/harness.ts](src/eval/harness.ts), [scripts/eval.ts](scripts/eval.ts) |
 | G2 Per-brand tone, allowed actions, languages | [config/brands.json](config/brands.json), [src/agent/brands.ts](src/agent/brands.ts) |

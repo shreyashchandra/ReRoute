@@ -5,6 +5,7 @@ RUN npm ci
 COPY tsconfig.json ./
 COPY src ./src
 COPY scripts ./scripts
+COPY web ./web
 RUN npm run build && npm prune --omit=dev
 
 FROM node:22-slim
@@ -13,7 +14,7 @@ ENV NODE_ENV=production PORT=3000 DB_PATH=/data/app.db
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY package.json ./
-COPY public ./public
+COPY --from=build /app/web/dist ./web/dist
 COPY config ./config
 RUN mkdir -p /data && chown node:node /data
 USER node
