@@ -35,6 +35,18 @@ describe('day and slot', () => {
   });
 });
 
+describe('exact clock time', () => {
+  it.each([
+    ['Dopahar 1:30 Bjye', '1:30 PM'],
+    ['no exactly 1:30PM', '1:30 PM'],
+    ['tomorrow at 11am', '11:00 AM'],
+    ['shaam 6 baje', '6:00 PM'],
+    ['कल 4 बजे', '4:00 PM'],
+    ['subah 9:30', '9:30 AM'],
+    ['day after tomorrow evening', undefined],
+  ])('%s -> %s', (t, want) => expect(extractSignals(t).clockTime).toBe(want));
+});
+
 describe('safety signals', () => {
   it.each(['STOP', 'stop', 'Stop.', 'stop bhejna band karo', 'STOP messaging me', 'please unsubscribe me', 'मैसेज मत भेजो', 'செய்தி அனுப்ப வேண்டாம்'])(
     'opt-out: %s',

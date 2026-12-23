@@ -202,7 +202,7 @@ async function process(c: Conversation, text: string, out: string[]) {
 
   // Script detection is certain for Hindi/Tamil; Latin-script messages may be refined by the LLM below.
   const detected = detectLang(text);
-  if (detected) setLanguage(c, detected);
+  if (detected) setLanguage(c, detected === 'en' && c.language === 'hinglish' && !clearlyEnglish(text) ? 'hinglish' : detected);
 
   let pending = pendingOf(c);
   const addressContext = pending.action === 'address_update' || (c.reason_code === 'ADDRESS_ISSUE' && !pending.action);
@@ -232,7 +232,8 @@ async function process(c: Conversation, text: string, out: string[]) {
       // The script is a fact, so code decides it. For Latin-script text the LLM only picks English vs Hinglish
       // (it tends to call Romanised Hindi "hi", which would make us answer in Devanagari).
       if (llm.language && detected !== 'hi' && detected !== 'ta' && detected !== null) {
-        setLanguage(c, llm.language === 'en' ? 'en' : llm.language === 'ta' ? detected : 'hinglish');
+        const l = llm.language === 'en' ? 'en' : llm.language === 'ta' ? detected : 'hinglish';
+        setLanguage(c, l === 'en' && c.language === 'hinglish' && !clearlyEnglish(text) ? 'hinglish' : l);
       }
       if (await actOnLlm(c, llm, sig, upd, pending, out)) return;
     }
@@ -265,6 +266,21 @@ async function process(c: Conversation, text: string, out: string[]) {
   if (c.state === 'awaiting') setState(c, { state: 'collecting' });
   addTimeline(c, 'REDIRECTED');
   return say(c, 'redirect', out, { prompt: currentPrompt(c, pending) });
+}
+
+/**
+ * Hinglish speakers use plenty of English words ("no exactly 1:30PM", "yes correct", "delivery time").
+ * Switch a Hinglish conversation to English only when the message has real English sentence content.
+ */
+const CODE_MIX_NEUTRAL = new Set(
+  'ok okay yes no not sorry please thanks thank exactly correct right fine sure done stop delivery deliver order address pincode pin online cash upi link payment pay time slot phone number cancel return am pm today tomorrow morning afternoon evening sir madam bro'.split(' '),
+);
+const EN_GRAMMAR = new Set('the is are was am i my me you your it this that to of in on at for with can could will would what when where how do does did have has want need'.split(' '));
+function clearlyEnglish(text: string): boolean {
+  const words = text.toLowerCase().match(/[a-z]+/g) ?? [];
+  const grammar = words.filter((w) => EN_GRAMMAR.has(w)).length;
+  const content = words.filter((w) => w.length > 2 && !CODE_MIX_NEUTRAL.has(w) && !EN_GRAMMAR.has(w)).length;
+  return grammar >= 2 || (grammar >= 1 && content >= 1) || content >= 3;
 }
 
 function setLanguage(c: Conversation, lang: Lang) {
@@ -351,6 +367,7 @@ async function actOnLlm(c: Conversation, llm: LlmResult, sig: Signals, upd: Pend
       let p: Pending = upd?.action === 'reattempt' ? upd : pending.action === 'reattempt' ? { ...pending } : { action: 'reattempt' };
       if (sig.dayOffset === undefined && llm.day_offset !== null && llm.day_offset >= 0 && llm.day_offset < 60) p = { ...p, day_offset: llm.day_offset, date: istDate(llm.day_offset) };
       if (!sig.slot && llm.slot) p = { ...p, slot: llm.slot };
+      if (sig.clockTime) p = { ...p, preferred_time: sig.clockTime };
       return run(evaluate(c, p, out));
     }
     case 'address_update':
@@ -365,7 +382,7 @@ async function actOnLlm(c: Conversation, llm: LlmResult, sig: Signals, upd: Pend
 }
 
 function changed(a: Pending, b: Pending) {
-  return (['action', 'date', 'slot', 'line1', 'landmark', 'pincode'] as const).some((k) => b[k] !== undefined && a[k] !== b[k]);
+  return (['action', 'date', 'slot', 'preferred_time', 'line1', 'landmark', 'pincode'] as const).some((k) => b[k] !== undefined && a[k] !== b[k]);
 }
 
 function orderStatus(c: Conversation, pending: Pending, out: string[]) {
@@ -418,6 +435,7 @@ function proposalFrom(sig: Signals, pending: Pending, c: Conversation, text: str
       next.date = sig.dayOffset! >= 0 && sig.dayOffset! < 60 ? istDate(sig.dayOffset) : undefined;
     }
     if (sig.slot) next.slot = sig.slot;
+    if (sig.clockTime) next.preferred_time = sig.clockTime;
     return next;
   }
   return null;
@@ -483,9 +501,12 @@ function evaluateReattempt(c: Conversation, p: Pending, out: string[]) {
     savePending(c, { ...p, slot: undefined }, 'collecting');
     return say(c, 'slot_passed', out, { slot: SLOT_LABEL[lang][p.slot] });
   }
-  addTimeline(c, 'SLOT_PROPOSED', { date: p.date, slot: p.slot });
+  addTimeline(c, 'SLOT_PROPOSED', { date: p.date, slot: p.slot, preferred_time: p.preferred_time });
   savePending(c, p, 'confirming');
-  return say(c, 'confirm_reattempt', out, { date: formatDate(p.date!, lang), slot: SLOT_LABEL[lang][p.slot] });
+  const confirm = render('confirm_reattempt', lang, vars(c, { date: formatDate(p.date!, lang), slot: SLOT_LABEL[lang][p.slot] }));
+  // The TMS books slots, not times: say so plainly instead of silently dropping the customer's time.
+  const note = p.preferred_time ? render('exact_time_note', lang, { time: p.preferred_time, slot: SLOT_LABEL[lang][p.slot] }) + ' ' : '';
+  return botSay(c, note + confirm, out);
 }
 
 async function evaluateAddress(c: Conversation, p: Pending, out: string[]) {
@@ -531,7 +552,7 @@ async function evaluateAddress(c: Conversation, p: Pending, out: string[]) {
 function payloadFor(c: Conversation, p: Pending): WritePayload | null {
   switch (p.action) {
     case 'reattempt':
-      return p.date && p.slot ? { action: 'reattempt', date: p.date, slot: p.slot } : null;
+      return p.date && p.slot ? { action: 'reattempt', date: p.date, slot: p.slot, ...(p.preferred_time ? { note: `Customer prefers ${p.preferred_time}` } : {}) } : null;
     case 'address_update':
       return p.line1 && p.landmark && p.pincode ? { action: 'address_update', line1: p.line1, landmark: p.landmark, pincode: p.pincode, city: c.city ?? '' } : null;
     case 'prepaid':

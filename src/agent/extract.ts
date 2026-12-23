@@ -25,6 +25,8 @@ export interface Signals {
   wantsDelivery: boolean;
   dayOffset?: number;
   slot?: Slot;
+  /** An exact clock time the customer asked for ("1:30 PM"). The TMS only books slots. */
+  clockTime?: string;
   addressIntent: boolean;
   address: AddressParts;
   /** A pincode-looking number anywhere in the text (5-7 digits). */
@@ -193,11 +195,34 @@ export function parseSlot(raw: string): Slot | undefined {
   return found[0][1]; // last-mentioned slot wins ("not morning, evening")
 }
 
+/** "1:30 PM", "dopahar 1:30 baje", "11am", "6 बजे" -> "1:30 PM" (needs a real clock time, not "after 4"). */
+export function parseClockTime(raw: string): string | undefined {
+  const t = raw.toLowerCase();
+  const m =
+    t.match(/\b(\d{1,2})(?::|\.)(\d{2})\s*(am|pm|a\.m\.|p\.m\.)?/) ??
+    t.match(/\b(\d{1,2})()\s*(am|pm|a\.m\.|p\.m\.|baje|bje|bjye|bajye|o'?clock)\b/) ??
+    t.match(/(\d{1,2})(?::(\d{2}))?\s*(बजे|மணி)/);
+  if (!m) return undefined;
+  let h = Number(m[1]);
+  const min = m[2] ? m[2] : '00';
+  if (h > 23 || Number(min) > 59) return undefined;
+  const suffix = (m[3] ?? '').replace(/\./g, '');
+  const evening = /(shaam|sham|evening|raat|night|शाम|रात|மாலை|இரவு)/.test(t);
+  const morning = /(subah|morning|सुबह|காலை)/.test(t);
+  if (suffix === 'pm' && h < 12) h += 12;
+  else if (suffix === 'am') h = h === 12 ? 0 : h;
+  else if (!suffix || !['am', 'pm'].includes(suffix)) {
+    if (!morning && (evening || (h >= 1 && h <= 7))) h = h < 12 ? h + 12 : h;
+  }
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${min} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
 /** "5 pm", "10:30 am", "6 baje", "6 बजे", "10 மணி", "after 4" -> slot. */
 function slotFromClock(t: string): Slot | undefined {
   const m =
     t.match(/\b(\d{1,2})(?::\d{2})?\s*(am|pm|a\.m\.|p\.m\.)/) ??
-    t.match(/\b(\d{1,2})(?::\d{2})?\s*(baje|bje|o'?clock)\b/) ??
+    t.match(/\b(\d{1,2})(?::\d{2})?\s*(baje|bje|bjye|bajye|o'?clock)\b/) ??
     t.match(/(\d{1,2})\s*(बजे|மணி)/) ??
     t.match(/\b(?:after|around|by|at)\s+(\d{1,2})\b(?!\s*(?:days?|din))/);
   if (!m) return undefined;
@@ -302,6 +327,7 @@ export function extractSignals(raw: string, opts: { at?: number; addressContext?
     wantsDelivery: any(t, WANTS),
     dayOffset: parseDayOffset(raw, opts.at),
     slot: parseSlot(raw),
+    clockTime: parseClockTime(raw),
     addressIntent,
     address,
     pincode,

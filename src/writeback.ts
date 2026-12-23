@@ -7,7 +7,7 @@ import { getTms, TmsError, type Shipment } from './tms/client.js';
 export type WriteAction = 'reattempt' | 'address_update' | 'prepaid' | 'rto' | 'opt_out';
 
 export type WritePayload =
-  | { action: 'reattempt'; date: string; slot: string }
+  | { action: 'reattempt'; date: string; slot: string; note?: string }
   | { action: 'address_update'; line1: string; landmark: string; city: string; pincode: string }
   | { action: 'prepaid' }
   | { action: 'rto'; reason: string }
@@ -106,7 +106,7 @@ export async function performWrite(c: Conversation, payload: WritePayload): Prom
     let s: Shipment;
     switch (payload.action) {
       case 'reattempt':
-        s = await tms.reattempt(c.awb, { date: payload.date, slot: payload.slot, note: `NDR rescue ${c.ndr_id}` }, key);
+        s = await tms.reattempt(c.awb, { date: payload.date, slot: payload.slot, note: payload.note ? `${payload.note} (NDR rescue ${c.ndr_id})` : `NDR rescue ${c.ndr_id}` }, key);
         break;
       case 'address_update':
         s = await tms.updateAddress(c.awb, { line1: payload.line1, landmark: payload.landmark, city: payload.city, pincode: payload.pincode }, key);

@@ -10,6 +10,8 @@ export interface Pending {
   date?: string;
   day_offset?: number;
   slot?: 'morning' | 'afternoon' | 'evening';
+  /** Exact time the customer asked for; passed to the courier as a note (the TMS books slots only). */
+  preferred_time?: string;
   line1?: string;
   landmark?: string;
   pincode?: string;

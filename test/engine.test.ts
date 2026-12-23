@@ -105,6 +105,16 @@ describe('conversations (phrasings beyond the sample set)', () => {
     expect(r.ship().next_attempt?.slot).toBe('evening');
   });
 
+  it('exact time: explains slots, keeps Hinglish, passes the time to the courier', async () => {
+    const r = await talk('CUSTOMER_NOT_REACHABLE', ['Kya aap kal din mein la sakte ho?', 'Dopahar 1:30 Bjye', 'no exactly 1:30PM', 'haan'], {
+      customer: { name: 'Asha', phone: '9800000001', preferred_language: 'hinglish' },
+    });
+    expect(r.replies[1][0]).toMatch(/Exact time ka promise nahi kar sakte, lekin 1:30 PM dopahar/);
+    expect(r.replies[2][0]).toMatch(/^Exact time/); // still Hinglish, not English
+    expect(r.ship().next_attempt).toEqual({ date: '2026-12-22', slot: 'afternoon' });
+    expect(fake.writesFor(KEY, r.awb).length).toBe(1);
+  });
+
   it('off-topic: steers back, no write', async () => {
     const r = await talk('CUSTOMER_NOT_REACHABLE', ['who won the match today?']);
     expect(r.replies[0][0]).toMatch(/only help with your/);
