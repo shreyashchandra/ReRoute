@@ -154,6 +154,8 @@ function Console() {
   const [tab, setTab] = useState<'all' | State>('all');
   const [reason, setReason] = useState('');
   const [lang, setLang] = useState('');
+  const [brand, setBrand] = useState('');
+  const [brands, setBrands] = useState<string[]>([]);
   const [q, setQ] = useState('');
   const [sel, setSel] = useState<string | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
@@ -171,11 +173,19 @@ function Console() {
     const p = new URLSearchParams();
     if (reason) p.set('reason', reason);
     if (lang) p.set('language', lang);
+    if (brand) p.set('brand', brand);
     if (q.trim()) p.set('q', q.trim());
     const [l, m] = await Promise.all([api<Conversation[]>(`/api/ops/conversations?${p}`), api<Metrics>('/api/ops/metrics')]);
     setList(l);
     setMetrics(m);
-  }, [reason, lang, q]);
+    setBrands((prev) => [...new Set([...prev, ...l.map((x) => x.brand)])].sort());
+  }, [reason, lang, brand, q]);
+
+  useEffect(() => {
+    api<Record<string, unknown>>('/api/ops/brands')
+      .then((b) => setBrands((prev) => [...new Set([...prev, ...Object.keys(b).filter((k) => k !== '*')])].sort()))
+      .catch(() => undefined);
+  }, []);
 
   const loadDetail = useCallback(async (id: string) => {
     try {
@@ -301,6 +311,14 @@ function Console() {
               {Object.entries(REASONS).map(([k, v]) => (
                 <option key={k} value={k}>
                   {v.short}
+                </option>
+              ))}
+            </select>
+            <select className="select" value={brand} onChange={(e) => setBrand(e.target.value)} aria-label="Brand">
+              <option value="">All brands</option>
+              {brands.map((b) => (
+                <option key={b} value={b}>
+                  {b}
                 </option>
               ))}
             </select>
