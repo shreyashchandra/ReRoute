@@ -250,11 +250,11 @@ function Console() {
   }, [list]);
   const shown = tab === 'all' ? list : list.filter((c) => c.state === tab);
 
-  async function run(fn: () => Promise<unknown>, ok: string) {
+  async function run<T>(fn: () => Promise<T>, ok: string | ((r: T) => string)) {
     setBusy(true);
     try {
-      await fn();
-      setToast({ msg: ok });
+      const r = await fn();
+      setToast({ msg: typeof ok === 'function' ? ok(r) : ok });
     } catch (e) {
       setToast({ msg: (e as Error).message, err: true });
     } finally {
@@ -281,10 +281,16 @@ function Console() {
         </span>
         <LlmBadge h={health} />
         <span style={{ flex: 1 }} />
-        <button className="btn btn-sm" disabled={busy} onClick={() => run(() => api<{ created: number }>('/api/ops/poll', { body: {} }), 'Polled the TMS for new NDRs')}>
+        <button className="btn btn-sm" disabled={busy} onClick={() => run(
+              () => api<{ scanned: number; started: number }>('/api/ops/poll', { body: {} }),
+              (r) => (r.started ? `Checked ${r.scanned} open NDRs · started ${r.started} new conversation${r.started === 1 ? '' : 's'}` : `Checked ${r.scanned} open NDRs · nothing new`),
+            )}>
           Poll TMS now
         </button>
-        <button className="btn btn-sm" disabled={busy} onClick={() => run(() => api('/api/ops/followups', { body: {} }), 'Reminders and hand-offs checked')}>
+        <button className="btn btn-sm" disabled={busy} onClick={() => run(
+              () => api<{ acted: number }>('/api/ops/followups', { body: {} }),
+              (r) => (r.acted ? `Sent ${r.acted} reminder${r.acted === 1 ? '' : 's'} or hand-off${r.acted === 1 ? '' : 's'}` : 'No one is due a reminder or hand-off yet'),
+            )}>
           Run follow-ups
         </button>
         <Link to="/try" className="btn btn-sm btn-primary">

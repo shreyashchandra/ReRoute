@@ -8,7 +8,7 @@ import { advance, now } from './clock.js';
 import { log } from './log.js';
 import { bus } from './events.js';
 import { computeMetrics } from './metrics.js';
-import { onWebhook, pollOnce } from './intake.js';
+import { isPolling, onWebhook, pollOnce } from './intake.js';
 import { getConversation, getMessages, getTimeline, listConversations, outcomeOf, pendingOf, type Conversation } from './store.js';
 import { writesFor } from './writeback.js';
 import { agentAction, agentMessage, handleCustomerMessage, NotFoundError, runFollowUps, setTakeover, startConversation } from './agent/engine.js';
@@ -233,7 +233,14 @@ export async function buildServer() {
     });
     ops.get('/api/ops/metrics', async () => computeMetrics());
     ops.get('/api/ops/brands', async () => allBrandConfigs());
-    ops.post('/api/ops/poll', async () => pollOnce());
+    // A poll can take minutes (the TMS allows 30 requests a minute), so it runs in the background.
+    // Each new conversation shows up in the console live as it starts.
+    ops.post('/api/ops/poll', async (req) => {
+      if ((req.query as { wait?: string }).wait === '1') return pollOnce();
+      if (isPolling()) return { status: 'already_running' };
+      void pollOnce().catch((e) => log.error('poll.crashed', { err: String(e) }));
+      return { status: 'started' };
+    });
     ops.post('/api/ops/followups', async () => ({ acted: await runFollowUps() }));
     ops.get('/api/ops/stream', (req, reply) => {
       // Raw write skips Fastify's hooks, so carry over the CORS headers the plugin already set.

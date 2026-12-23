@@ -8,6 +8,9 @@ import { startConversation } from './agent/engine.js';
 
 let running = false;
 
+/** True while a poll is walking the TMS feed. */
+export const isPolling = () => running;
+
 /**
  * Poll the TMS NDR feed (the webhook drops events, so polling is the source of truth).
  * Walks every page; starts a conversation for each NDR not seen before, up to POLL_MAX_NEW per cycle
