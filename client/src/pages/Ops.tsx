@@ -282,8 +282,11 @@ function Console() {
         <LlmBadge h={health} />
         <span style={{ flex: 1 }} />
         <button className="btn btn-sm" disabled={busy} onClick={() => run(
-              () => api<{ scanned: number; started: number }>('/api/ops/poll', { body: {} }),
-              (r) => (r.started ? `Checked ${r.scanned} open NDRs · started ${r.started} new conversation${r.started === 1 ? '' : 's'}` : `Checked ${r.scanned} open NDRs · nothing new`),
+              () => api<{ status: 'started' | 'already_running' }>('/api/ops/poll', { body: {} }),
+              (r) =>
+                r.status === 'already_running'
+                  ? 'A TMS check is already running. New conversations will appear here.'
+                  : 'Checking the TMS for new NDRs. New conversations will appear here as they start.',
             )}>
           Poll TMS now
         </button>
