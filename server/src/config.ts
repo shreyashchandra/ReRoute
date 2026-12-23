@@ -44,6 +44,8 @@ export const config = {
   opsContact: env.OPS_CONTACT ?? 'support@dellivery.example',
   /** If set, the ops console and ops API need HTTP basic auth (user "ops"). */
   opsPassword: env.OPS_PASSWORD ?? '',
+  /** Where the UI (client/) runs. Comma-separated; '*' allows any origin. */
+  clientOrigins: (env.CLIENT_ORIGIN ?? 'http://localhost:5173').split(',').map((s) => s.trim()).filter(Boolean),
 };
 
 export type Config = typeof config;

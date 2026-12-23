@@ -1,8 +1,6 @@
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
-import fastifyStatic from '@fastify/static';
+import cors from '@fastify/cors';
 import { fileURLToPath } from 'node:url';
-import { join } from 'node:path';
-import { existsSync } from 'node:fs';
 import { timingSafeEqual } from 'node:crypto';
 import { config } from './config.js';
 import { getDb } from './db.js';
@@ -17,10 +15,7 @@ import { agentAction, agentMessage, handleCustomerMessage, NotFoundError, runFol
 import { getTms, TmsError } from './tms/client.js';
 import { allBrandConfigs } from './agent/brands.js';
 import { llmStatus } from './agent/llm.js';
-import { CLIENT_DIST } from './paths.js';
 
-// The React app in client/ is built into client/dist and served from here.
-const webDir = existsSync(join(CLIENT_DIST, 'index.html')) ? CLIENT_DIST : null;
 
 function publicConv(c: Conversation) {
   return {
@@ -64,17 +59,22 @@ function errorReply(reply: FastifyReply, e: unknown) {
 export async function buildServer() {
   getDb();
   const app = Fastify({ logger: false, bodyLimit: 1_000_000 });
-  if (webDir) await app.register(fastifyStatic, { root: webDir, prefix: '/', wildcard: false, index: false });
-  const sendApp = (reply: FastifyReply) =>
-    webDir ? reply.type('text/html').sendFile('index.html') : reply.code(503).type('text/plain').send('UI not built. Run: npm run build (from the repo root)');
+  // The UI is a separate app (client/) on its own origin, so the API allows it by CORS.
+  await app.register(cors, {
+    origin: config.clientOrigins.includes('*') ? true : config.clientOrigins,
+    methods: ['GET', 'POST', 'OPTIONS'],
+    allowedHeaders: ['content-type', 'authorization'],
+  });
 
   // ---------- auth for ops ----------
+  // Off when OPS_PASSWORD is unset. The client sends "Authorization: Bearer <password>";
+  // EventSource cannot set headers, so the live stream may pass ?token=<password> instead.
   const opsAuth = async (req: FastifyRequest, reply: FastifyReply) => {
     if (!config.opsPassword) return;
     const h = req.headers.authorization ?? '';
-    const [user, pass] = h.startsWith('Basic ') ? Buffer.from(h.slice(6), 'base64').toString().split(':') : [];
-    const ok = user === 'ops' && pass !== undefined && pass.length === config.opsPassword.length && timingSafeEqual(Buffer.from(pass), Buffer.from(config.opsPassword));
-    if (!ok) return reply.code(401).header('www-authenticate', 'Basic realm="Dellivery ops"').send({ error: 'unauthorized' });
+    const given = h.startsWith('Bearer ') ? h.slice(7) : ((req.query as { token?: string } | undefined)?.token ?? '');
+    const ok = given.length === config.opsPassword.length && timingSafeEqual(Buffer.from(given), Buffer.from(config.opsPassword));
+    if (!ok) return reply.code(401).send({ error: 'unauthorized' });
   };
 
   app.get('/health', async () => ({
@@ -84,16 +84,8 @@ export async function buildServer() {
     llm: { configured: !!config.openaiApiKey, mode: config.llmMode, model: config.openaiModel, working: llmStatus.ok, last_error: llmStatus.last_error },
   }));
 
-  // ---------- pages ----------
-  // ---------- pages (one React app; the router picks the page) ----------
-  app.get('/', (_req, reply) => sendApp(reply));
-  app.get('/try', (_req, reply) => sendApp(reply));
-  app.get('/ops', { preHandler: opsAuth }, (_req, reply) => sendApp(reply));
-  app.get('/chat/:id', (_req, reply) => sendApp(reply));
-  app.setNotFoundHandler((req, reply) => {
-    if (req.method === 'GET' && !req.url.startsWith('/api/') && !/\.[a-z0-9]+$/i.test(req.url.split('?')[0])) return sendApp(reply);
-    return reply.code(404).send({ error: 'not found' });
-  });
+  app.get('/', async () => ({ service: 'ndr-rescue-server', ui: config.clientOrigins[0], health: '/health' }));
+  app.get('/api/ops/auth', { preHandler: opsAuth }, async () => ({ ok: true, required: !!config.opsPassword }));
 
   // ---------- test hooks (exact paths; on only with EVAL_HOOKS=1) ----------
   if (config.evalHooks) {
@@ -244,7 +236,8 @@ export async function buildServer() {
     ops.post('/api/ops/poll', async () => pollOnce());
     ops.post('/api/ops/followups', async () => ({ acted: await runFollowUps() }));
     ops.get('/api/ops/stream', (req, reply) => {
-      reply.raw.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
+      // Raw write skips Fastify's hooks, so carry over the CORS headers the plugin already set.
+      reply.raw.writeHead(200, { ...(reply.getHeaders() as Record<string, string>), 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
       reply.raw.write(`event: hello\ndata: ${JSON.stringify({ at: now() })}\n\n`);
       const onChange = (e: unknown) => reply.raw.write(`event: change\ndata: ${JSON.stringify(e)}\n\n`);
       bus.on('change', onChange);

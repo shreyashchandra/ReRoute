@@ -1,7 +1,0 @@
-**/node_modules
-**/dist
-server/data
-server/eval/out
-.env
-.git
-pilot_pack/*.png

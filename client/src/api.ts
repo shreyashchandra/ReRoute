@@ -71,16 +71,41 @@ export interface Health {
   llm: { configured: boolean; mode: string; model: string; working: boolean | null; last_error: string | null };
 }
 
-export class ApiError extends Error {}
+/** The server is a separate app. Set VITE_API_URL in client/.env (default: local server). */
+export const API_URL = (import.meta.env.VITE_API_URL ?? 'http://localhost:3000').replace(/\/$/, '');
+export const apiUrl = (path: string) => `${API_URL}${path}`;
+
+/** Ops desk password (only needed when the server sets OPS_PASSWORD). Kept for this browser tab only. */
+export const opsToken = {
+  get: () => sessionStorage.getItem('ops_token') ?? '',
+  set: (t: string) => (t ? sessionStorage.setItem('ops_token', t) : sessionStorage.removeItem('ops_token')),
+};
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
 
 export async function api<T>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
-  const res = await fetch(path, {
-    method: opts.method ?? (opts.body !== undefined ? 'POST' : 'GET'),
-    headers: opts.body !== undefined ? { 'content-type': 'application/json' } : undefined,
-    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
-  });
+  const headers: Record<string, string> = {};
+  if (opts.body !== undefined) headers['content-type'] = 'application/json';
+  if (path.startsWith('/api/ops') && opsToken.get()) headers.authorization = `Bearer ${opsToken.get()}`;
+  let res: Response;
+  try {
+    res = await fetch(apiUrl(path), {
+      method: opts.method ?? (opts.body !== undefined ? 'POST' : 'GET'),
+      headers,
+      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    });
+  } catch {
+    throw new ApiError(`Cannot reach the server at ${API_URL}. Is it running?`, 0);
+  }
   const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError((json as { error?: string }).error ?? res.statusText);
+  if (!res.ok) throw new ApiError((json as { error?: string }).error ?? res.statusText, res.status);
   return json as T;
 }
 

@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { PILOT_PACK } from '../src/paths.js';
+import { FIXTURES } from '../src/paths.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { FakeTms } from '../src/fake-tms/server.js';
 import { TmsClient, TmsError } from '../src/tms/client.js';
@@ -13,7 +13,7 @@ const client = (opts: ConstructorParameters<typeof TmsClient>[1] = {}) =>
 
 describe('TMS client', () => {
   it('walks every page of the NDR feed', async () => {
-    fake = new FakeTms({ seedFile: join(PILOT_PACK, 'ndr_events.jsonl') });
+    fake = new FakeTms({ seedFile: join(FIXTURES, 'ndr_events.jsonl') });
     await fake.start();
     const c = client();
     let n = 0;

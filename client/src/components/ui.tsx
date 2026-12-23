@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { PRODUCT, CLIENT } from '../brand';
-import { clock, type Message } from '../api';
+import { clock, type Message, apiUrl } from '../api';
 
 export function LogoMark({ size = 30 }: { size?: number }) {
   return (
@@ -64,7 +64,7 @@ export function Footer() {
           © {new Date().getFullYear()} {PRODUCT}. NDR rescue pilot for {CLIENT}.
         </span>
         <span>
-          <Link to="/try">Demo</Link> · <Link to="/ops">Ops console</Link> · <a href="/health">Status</a>
+          <Link to="/try">Demo</Link> · <Link to="/ops">Ops console</Link> · <a href={apiUrl('/health')}>Status</a>
         </span>
       </div>
     </footer>

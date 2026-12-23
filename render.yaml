@@ -1,21 +1,45 @@
+# Two separate services, no Docker: a Node web service for the API and a static site for the UI.
 services:
   - type: web
-    name: dellivery-ndr-rescue
-    runtime: docker
+    name: ndr-rescue-server
+    runtime: node
+    rootDir: server
     plan: starter
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
     healthCheckPath: /health
     disk:
       name: data
-      mountPath: /data
+      mountPath: /var/data
       sizeGB: 1
     envVars:
+      - key: NODE_VERSION
+        value: "22.13.0"
+      - key: DB_PATH
+        value: /var/data/app.db
       - key: EVAL_HOOKS
         value: "1"
       - key: POLLER_ENABLED
         value: "1"
+      - key: CLIENT_ORIGIN
+        sync: false # the client's URL, e.g. https://ndr-rescue-client.onrender.com
       - key: TMS_API_KEY
         sync: false
       - key: OPENAI_API_KEY
         sync: false
       - key: OPS_PASSWORD
         sync: false
+
+  - type: web
+    name: ndr-rescue-client
+    runtime: static
+    rootDir: client
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_URL
+        sync: false # the server's URL, e.g. https://ndr-rescue-server.onrender.com

@@ -6,6 +6,5 @@ import { fileURLToPath } from 'node:url';
  * This file lives in server/src (tsx) or server/dist (compiled), so one level up is always server/.
  */
 export const SERVER_DIR = join(dirname(fileURLToPath(import.meta.url)), '..');
-export const REPO_DIR = join(SERVER_DIR, '..');
-export const CLIENT_DIST = join(REPO_DIR, 'client', 'dist');
-export const PILOT_PACK = join(REPO_DIR, 'pilot_pack');
+/** Sample data from the pilot pack, used by the fake TMS, tests and the eval harness. */
+export const FIXTURES = join(SERVER_DIR, 'fixtures');

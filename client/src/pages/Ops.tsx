@@ -3,6 +3,9 @@ import { Link } from 'react-router-dom';
 import {
   ago,
   api,
+  ApiError,
+  apiUrl,
+  opsToken,
   clock,
   LANGS,
   outcomeLabel,
@@ -94,7 +97,57 @@ function LlmBadge({ h }: { h: Health | null }) {
   );
 }
 
+/** Shown when the server has OPS_PASSWORD set and this tab has no valid password yet. */
+function OpsLogin({ onOk }: { onOk: () => void }) {
+  const [pw, setPw] = useState('');
+  const [err, setErr] = useState('');
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    opsToken.set(pw);
+    try {
+      await api('/api/ops/auth');
+      onOk();
+    } catch (x) {
+      opsToken.set('');
+      setErr(x instanceof ApiError && x.status === 401 ? 'Wrong password.' : (x as Error).message);
+    }
+  }
+  return (
+    <div className="page" style={{ display: 'grid', placeItems: 'center', minHeight: '100vh', background: 'var(--bg)' }}>
+      <form className="card stack" style={{ width: 360 }} onSubmit={submit}>
+        <Logo sub="Ops desk" />
+        <p className="sub" style={{ margin: 0 }}>Enter the desk password to open the console.</p>
+        <input className="input" type="password" autoFocus value={pw} onChange={(e) => setPw(e.target.value)} aria-label="Password" />
+        {err && <div className="error">{err}</div>}
+        <button className="btn btn-primary" disabled={!pw}>
+          Open console
+        </button>
+      </form>
+    </div>
+  );
+}
+
 export default function Ops() {
+  const [auth, setAuth] = useState<'checking' | 'ok' | 'needed' | 'down'>('checking');
+  useEffect(() => {
+    api('/api/ops/auth')
+      .then(() => setAuth('ok'))
+      .catch((e) => setAuth(e instanceof ApiError && e.status === 401 ? 'needed' : 'down'));
+  }, []);
+  if (auth === 'checking') return null;
+  if (auth === 'needed') return <OpsLogin onOk={() => setAuth('ok')} />;
+  if (auth === 'down')
+    return (
+      <div className="empty" style={{ marginTop: 80 }}>
+        <h3>Cannot reach the server</h3>
+        <p className="mono">{apiUrl('/health')}</p>
+        <p>Start it with: cd server && npm run dev</p>
+      </div>
+    );
+  return <Console />;
+}
+
+function Console() {
   const [list, setList] = useState<Conversation[]>([]);
   const [metrics, setMetrics] = useState<Metrics | null>(null);
   const [health, setHealth] = useState<Health | null>(null);
@@ -163,7 +216,8 @@ export default function Ops() {
         void loadHealth();
       }, 250);
     };
-    const es = new EventSource('/api/ops/stream');
+    const t0 = opsToken.get();
+    const es = new EventSource(apiUrl(`/api/ops/stream${t0 ? `?token=${encodeURIComponent(t0)}` : ''}`));
     es.addEventListener('hello', () => setLive(true));
     es.addEventListener('change', refresh);
     es.onerror = () => setLive(false);

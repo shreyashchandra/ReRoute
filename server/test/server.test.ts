@@ -48,3 +48,26 @@ describe('eval hooks (exact contract)', () => {
     expect(m.rescued).toBeGreaterThanOrEqual(1);
   });
 });
+
+describe('separate client: CORS and ops password', () => {
+  it('lets the client origin call the API', async () => {
+    const r = await app.inject({ url: '/health', headers: { origin: 'http://localhost:5173' } });
+    expect(r.headers['access-control-allow-origin']).toBe('http://localhost:5173');
+    const other = await app.inject({ url: '/health', headers: { origin: 'https://evil.example' } });
+    expect(other.headers['access-control-allow-origin']).toBeUndefined();
+  });
+
+  it('protects the ops API with OPS_PASSWORD (Bearer header or ?token=)', async () => {
+    config.opsPassword = 'desk-secret';
+    try {
+      expect((await app.inject({ url: '/api/ops/metrics' })).statusCode).toBe(401);
+      expect((await app.inject({ url: '/api/ops/metrics', headers: { authorization: 'Bearer wrong-secret' } })).statusCode).toBe(401);
+      expect((await app.inject({ url: '/api/ops/metrics', headers: { authorization: 'Bearer desk-secret' } })).statusCode).toBe(200);
+      expect((await app.inject({ url: '/api/ops/auth?token=desk-secret' })).json()).toEqual({ ok: true, required: true });
+      // customer chat stays open
+      expect((await app.inject({ url: '/health' })).statusCode).toBe(200);
+    } finally {
+      config.opsPassword = '';
+    }
+  });
+});

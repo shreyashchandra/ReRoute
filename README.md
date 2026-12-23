@@ -8,38 +8,55 @@ An AI agent that rescues failed cash-on-delivery shipments (NDRs). It messages t
 
 ## Quick start
 
+There are two separate apps. Each has its own `package.json`, dependencies and `.env`. Run each one in its own terminal.
+
+**1. Server** (API, agent, TMS write-back) on http://localhost:3000
+
 ```bash
+cd server
 npm install
 cp .env.example .env        # set TMS_API_KEY (and optionally OPENAI_API_KEY)
-npm run build && npm start  # http://localhost:3000
+npm run dev                 # or: npm run build && npm start
 ```
+
+**2. Client** (React UI) on http://localhost:5173
+
+```bash
+cd client
+npm install
+cp .env.example .env        # VITE_API_URL=http://localhost:3000
+npm run dev                 # or: npm run build, then host client/dist anywhere static
+```
+
+Open http://localhost:5173:
 
 - `/`: landing page.
 - `/try`: creates a fresh NDR in the TMS sandbox and opens the customer chat.
 - `/ops`: NDR desk console.
-- `/health`: status.
 
-For UI work, run `npm run dev` (API on :3000) and `npm run dev:client` (Vite with hot reload on :5173) side by side.
+The server's own status is at http://localhost:3000/health.
 
 ## Project structure
 
 ```
-client/                 React UI (Vite), built into client/dist and served by the server
+client/                 React UI (Vite). A static app that calls the server over HTTP.
   src/pages/            Landing, Try, Chat (customer), Ops (NDR desk)
-  src/components/       shared UI pieces
-server/                 Node API (Fastify + SQLite)
+  src/components/       UI pieces
+  src/api.ts            server URL (VITE_API_URL), types, fetch helper
+server/                 Node API (Fastify + SQLite). Knows nothing about the UI apart from allowing its origin (CORS).
   src/agent/            conversation engine, rules, ChatGPT, templates, brands
   src/tms/              TMS client, rate limiter
   src/eval/             eval harness
   src/fake-tms/         in-process fake TMS for tests and eval
   config/brands.json    per-brand tone, actions, languages
+  fixtures/             sample NDRs and conversations (copied from pilot_pack) for tests and eval
   scripts/              eval and fake-TMS runners
   test/                 vitest suites
 docs/                   discovery note, architecture
-pilot_pack/             client brief, transcript, sample data
+pilot_pack/             client brief, transcript, sample data (as received)
 ```
 
-One `npm install` at the root installs both (npm workspaces). Root scripts forward to the right folder.
+The two apps share no code and no packages. The only link between them is the HTTP API.
 
 Get a sandbox key:
 
@@ -58,10 +75,11 @@ Enabled with `EVAL_HOOKS=1`:
 There are two extras for debugging. `GET /api/eval/conversations/{id}` returns the state, messages and timeline. `POST /api/eval/conversations/{id}/advance {"minutes"}` fast-forwards the clock to trigger the reminder and handoff.
 
 ## Tests and eval
+Run these inside `server/`.
 
 ```bash
-npm test                  # 109 tests: extraction in 4 languages, TMS client, engine, HTTP hooks, LLM masking, eval
-npm run eval              # 300 sample conversations against a fake TMS → server/eval/out/report.md
+npm test                  # 111 tests: extraction in 4 languages, TMS client, engine, HTTP hooks, LLM masking, eval
+npm run eval              # 300 sample conversations against a fake TMS → eval/out/report.md
 npm run eval -- --chaos   # same, with 20% 500s and 30% lost write responses
 npm run eval -- --llm     # allow the OpenAI fallback (needs OPENAI_API_KEY)
 ```
@@ -87,19 +105,20 @@ Current results:
 | Bonus: pincode serviceability, Hindi and Tamil script replies | `evaluateAddress` in [engine.ts](server/src/agent/engine.ts); [templates.ts](server/src/agent/templates.ts) |
 
 ## Configuration
-See [.env.example](.env.example). Key settings:
+See [server/.env.example](server/.env.example) and [client/.env.example](client/.env.example). Key settings:
 
 - `TMS_API_KEY`: this deployment's own tenant key.
 - `EVAL_HOOKS`: turns on the test hooks.
 - `POLLER_ENABLED`: turns on polling of the NDR feed.
 - `OPENAI_API_KEY` / `OPENAI_MODEL` / `LLM_MODE`: ChatGPT reads every message (`primary`, the default) or only what the rules can't (`fallback`). Optional: without a key it runs on rules only.
 - `REMINDER_AFTER_MIN` / `HANDOFF_AFTER_MIN`: follow-up timing.
-- `OPS_PASSWORD`: basic auth for the console.
+- `OPS_PASSWORD`: when set, the ops console asks for this password (sent as a Bearer token).
+- `CLIENT_ORIGIN`: the client's address, allowed by CORS (default `http://localhost:5173`).
 
 ## Deploy
-The app is one container with SQLite on a disk (`DB_PATH=/data/app.db`).
+No Docker needed. Deploy two services:
 
-- [Dockerfile](Dockerfile): any container host.
-- [render.yaml](render.yaml): Render blueprint.
+- **Server:** any Node 22 host. Build with `npm ci && npm run build`, start with `npm start`. It needs a persistent disk for the SQLite file (`DB_PATH`). Set `TMS_API_KEY`, `EVAL_HOOKS=1`, `CLIENT_ORIGIN` (the client's URL) and, optionally, `OPENAI_API_KEY` and `OPS_PASSWORD`.
+- **Client:** any static host (Render static site, Netlify, Vercel, S3). Build with `npm ci && npm run build`, publish `dist/`, and rewrite all paths to `index.html`. Set `VITE_API_URL` to the server's URL at build time.
 
-Set `TMS_API_KEY`, `EVAL_HOOKS=1` and, optionally, `OPENAI_API_KEY` and `OPS_PASSWORD`.
+[render.yaml](render.yaml) sets up both on Render in one go.

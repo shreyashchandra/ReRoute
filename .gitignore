@@ -1,10 +1,1 @@
-node_modules/
-.env
-
-# build output
-server/dist/
-client/dist/
-
-# runtime data
-server/data/
-server/eval/out/
+.DS_Store
