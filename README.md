@@ -14,9 +14,32 @@ cp .env.example .env        # set TMS_API_KEY (and optionally OPENAI_API_KEY)
 npm run build && npm start  # http://localhost:3000
 ```
 
-- `/`: demo page. Creates a fresh NDR in the TMS sandbox and opens the customer chat.
+- `/`: landing page.
+- `/try`: creates a fresh NDR in the TMS sandbox and opens the customer chat.
 - `/ops`: NDR desk console.
 - `/health`: status.
+
+For UI work, run `npm run dev` (API on :3000) and `npm run dev:client` (Vite with hot reload on :5173) side by side.
+
+## Project structure
+
+```
+client/                 React UI (Vite), built into client/dist and served by the server
+  src/pages/            Landing, Try, Chat (customer), Ops (NDR desk)
+  src/components/       shared UI pieces
+server/                 Node API (Fastify + SQLite)
+  src/agent/            conversation engine, rules, ChatGPT, templates, brands
+  src/tms/              TMS client, rate limiter
+  src/eval/             eval harness
+  src/fake-tms/         in-process fake TMS for tests and eval
+  config/brands.json    per-brand tone, actions, languages
+  scripts/              eval and fake-TMS runners
+  test/                 vitest suites
+docs/                   discovery note, architecture
+pilot_pack/             client brief, transcript, sample data
+```
+
+One `npm install` at the root installs both (npm workspaces). Root scripts forward to the right folder.
 
 Get a sandbox key:
 
@@ -37,8 +60,8 @@ There are two extras for debugging. `GET /api/eval/conversations/{id}` returns t
 ## Tests and eval
 
 ```bash
-npm test                  # 101 tests: extraction in 4 languages, TMS client, engine, HTTP hooks, LLM masking, eval
-npm run eval              # 300 sample conversations against a fake TMS → eval/out/report.md
+npm test                  # 109 tests: extraction in 4 languages, TMS client, engine, HTTP hooks, LLM masking, eval
+npm run eval              # 300 sample conversations against a fake TMS → server/eval/out/report.md
 npm run eval -- --chaos   # same, with 20% 500s and 30% lost write responses
 npm run eval -- --llm     # allow the OpenAI fallback (needs OPENAI_API_KEY)
 ```
@@ -54,14 +77,14 @@ Current results:
 ## How the requirements map to code
 | Requirement | Where |
 |---|---|
-| M2 TMS client: retries, backoff, rate limit, pagination, idempotent writes | [src/tms/client.ts](src/tms/client.ts), [src/tms/rateLimiter.ts](src/tms/rateLimiter.ts), [src/writeback.ts](src/writeback.ts) |
-| M3 Conversation agent: per reason, multilingual, confirm-back, one reminder, polite close | [src/agent/engine.ts](src/agent/engine.ts), [src/agent/extract.ts](src/agent/extract.ts), [src/agent/templates.ts](src/agent/templates.ts) |
-| M4 Write-back and per-shipment timeline | [src/writeback.ts](src/writeback.ts), `timeline` table, `/api/ops/conversations/:id` |
-| M5 Ops console: live list, filters, conversation view, takeover, metrics | [web/src/pages/Ops.tsx](web/src/pages/Ops.tsx), [src/metrics.ts](src/metrics.ts) |
-| M6 Safety: PII masking, no promises, STOP | [src/pii.ts](src/pii.ts), [src/log.ts](src/log.ts), [src/agent/guard.ts](src/agent/guard.ts) |
-| G1 Eval harness and ₹ per rescue | [src/eval/harness.ts](src/eval/harness.ts), [scripts/eval.ts](scripts/eval.ts) |
-| G2 Per-brand tone, allowed actions, languages | [config/brands.json](config/brands.json), [src/agent/brands.ts](src/agent/brands.ts) |
-| Bonus: pincode serviceability, Hindi and Tamil script replies | `evaluateAddress` in [engine.ts](src/agent/engine.ts); [templates.ts](src/agent/templates.ts) |
+| M2 TMS client: retries, backoff, rate limit, pagination, idempotent writes | [server/src/tms/client.ts](server/src/tms/client.ts), [server/src/tms/rateLimiter.ts](server/src/tms/rateLimiter.ts), [server/src/writeback.ts](server/src/writeback.ts) |
+| M3 Conversation agent: per reason, multilingual, confirm-back, one reminder, polite close | [server/src/agent/engine.ts](server/src/agent/engine.ts), [server/src/agent/extract.ts](server/src/agent/extract.ts), [server/src/agent/templates.ts](server/src/agent/templates.ts) |
+| M4 Write-back and per-shipment timeline | [server/src/writeback.ts](server/src/writeback.ts), `timeline` table, `/api/ops/conversations/:id` |
+| M5 Ops console: live list, filters, conversation view, takeover, metrics | [client/src/pages/Ops.tsx](client/src/pages/Ops.tsx), [server/src/metrics.ts](server/src/metrics.ts) |
+| M6 Safety: PII masking, no promises, STOP | [server/src/pii.ts](server/src/pii.ts), [server/src/log.ts](server/src/log.ts), [server/src/agent/guard.ts](server/src/agent/guard.ts) |
+| G1 Eval harness and ₹ per rescue | [server/src/eval/harness.ts](server/src/eval/harness.ts), [server/scripts/eval.ts](server/scripts/eval.ts) |
+| G2 Per-brand tone, allowed actions, languages | [server/config/brands.json](server/config/brands.json), [server/src/agent/brands.ts](server/src/agent/brands.ts) |
+| Bonus: pincode serviceability, Hindi and Tamil script replies | `evaluateAddress` in [engine.ts](server/src/agent/engine.ts); [templates.ts](server/src/agent/templates.ts) |
 
 ## Configuration
 See [.env.example](.env.example). Key settings:

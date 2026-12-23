@@ -1,3 +1,5 @@
+import { join } from 'node:path';
+import { PILOT_PACK } from '../paths.js';
 import { readFileSync } from 'node:fs';
 import { advance, dayOffsetOf, setFixedTime } from '../clock.js';
 import { config } from '../config.js';
@@ -44,7 +46,7 @@ export const EVAL_NOW = Date.parse('2026-12-21T04:30:00Z');
 const SCRIPT_LANG = (text: string) => detectLang(text);
 
 export async function runEval(opts: EvalOptions = {}) {
-  const samples = readFileSync(opts.file ?? './pilot_pack/sample_conversations.jsonl', 'utf8')
+  const samples = readFileSync(opts.file ?? join(PILOT_PACK, 'sample_conversations.jsonl'), 'utf8')
     .split('\n')
     .filter(Boolean)
     .map((l) => JSON.parse(l) as Sample)

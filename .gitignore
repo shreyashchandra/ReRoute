@@ -1,6 +1,10 @@
 node_modules/
-dist/
-data/*.db*
 .env
-eval/out/
-web/dist/
+
+# build output
+server/dist/
+client/dist/
+
+# runtime data
+server/data/
+server/eval/out/

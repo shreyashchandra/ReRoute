@@ -1,10 +1,12 @@
+import { join } from 'node:path';
+import { SERVER_DIR } from './paths.js';
 const env = process.env;
 
 const num = (v: string | undefined, d: number) => (v === undefined || v === '' ? d : Number(v));
 
 export const config = {
   port: num(env.PORT, 3000),
-  dbPath: env.DB_PATH ?? './data/app.db',
+  dbPath: env.DB_PATH ?? join(SERVER_DIR, 'data', 'app.db'),
 
   // TMS
   tmsBaseUrl: (env.TMS_BASE_URL ?? 'https://d2fx6o52qv8n2b.cloudfront.net').replace(/\/$/, ''),

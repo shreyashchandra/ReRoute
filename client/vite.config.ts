@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
-// The UI is served by the API server in production (web/dist). In dev, Vite proxies API calls to it.
+// In production the server serves client/dist. In dev (npm run dev:client), Vite proxies API calls to the server on :3000.
 export default defineConfig({
   root: __dirname,
   plugins: [react()],

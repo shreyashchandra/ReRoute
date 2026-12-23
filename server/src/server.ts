@@ -1,7 +1,7 @@
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import fastifyStatic from '@fastify/static';
 import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { existsSync } from 'node:fs';
 import { timingSafeEqual } from 'node:crypto';
 import { config } from './config.js';
@@ -17,10 +17,10 @@ import { agentAction, agentMessage, handleCustomerMessage, NotFoundError, runFol
 import { getTms, TmsError } from './tms/client.js';
 import { allBrandConfigs } from './agent/brands.js';
 import { llmStatus } from './agent/llm.js';
+import { CLIENT_DIST } from './paths.js';
 
-const here = dirname(fileURLToPath(import.meta.url));
-// The React app (web/) is built into web/dist. Works from src/ (tsx) and dist/src/ (compiled).
-const webDir = [join(here, '..', 'web', 'dist'), join(here, '..', '..', 'web', 'dist')].find((p) => existsSync(join(p, 'index.html')));
+// The React app in client/ is built into client/dist and served from here.
+const webDir = existsSync(join(CLIENT_DIST, 'index.html')) ? CLIENT_DIST : null;
 
 function publicConv(c: Conversation) {
   return {
@@ -66,7 +66,7 @@ export async function buildServer() {
   const app = Fastify({ logger: false, bodyLimit: 1_000_000 });
   if (webDir) await app.register(fastifyStatic, { root: webDir, prefix: '/', wildcard: false, index: false });
   const sendApp = (reply: FastifyReply) =>
-    webDir ? reply.type('text/html').sendFile('index.html') : reply.code(503).type('text/plain').send('UI not built. Run: npm run build');
+    webDir ? reply.type('text/html').sendFile('index.html') : reply.code(503).type('text/plain').send('UI not built. Run: npm run build (from the repo root)');
 
   // ---------- auth for ops ----------
   const opsAuth = async (req: FastifyRequest, reply: FastifyReply) => {

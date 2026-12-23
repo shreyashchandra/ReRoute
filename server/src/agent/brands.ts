@@ -1,3 +1,5 @@
+import { join } from 'node:path';
+import { SERVER_DIR } from '../paths.js';
 import { readFileSync, existsSync } from 'node:fs';
 import type { Lang } from './lang.js';
 
@@ -19,7 +21,7 @@ let cache: Record<string, Partial<BrandConfig>> | null = null;
 
 function load(): Record<string, Partial<BrandConfig>> {
   if (cache) return cache;
-  const path = process.env.BRANDS_FILE ?? './config/brands.json';
+  const path = process.env.BRANDS_FILE ?? join(SERVER_DIR, 'config', 'brands.json');
   cache = existsSync(path) ? (JSON.parse(readFileSync(path, 'utf8')) as Record<string, Partial<BrandConfig>>) : {};
   return cache;
 }
