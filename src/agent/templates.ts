@@ -99,11 +99,11 @@ export const TEMPLATES = {
     hi: 'आज का {slot} स्लॉट निकल चुका है। आज का कोई बाद का स्लॉट या कोई और दिन बताएं।',
     ta: 'இன்றைய {slot} நேரம் கடந்துவிட்டது. இன்று பின்னர் உள்ள நேரம் அல்லது வேறு நாள் சொல்லுங்கள்.',
   },
-  exact_time_note: {
-    en: "We can't promise an exact time, but {time} falls in the {slot} slot, and we'll tell the courier you prefer {time}.",
-    hinglish: 'Exact time ka promise nahi kar sakte, lekin {time} {slot} slot mein aata hai, aur hum courier ko bata denge ki aapko {time} chahiye.',
-    hi: 'हम सटीक समय का वादा नहीं कर सकते, लेकिन {time} {slot} स्लॉट में आता है, और हम कूरियर को बता देंगे कि आपको {time} चाहिए।',
-    ta: 'சரியான நேரத்தை உறுதியளிக்க முடியாது, ஆனால் {time} {slot} நேரத்தில் வருகிறது; நீங்கள் {time} விரும்புவதை கூரியரிடம் சொல்வோம்.',
+  exact_time_not_possible: {
+    en: "Sorry, delivery at exactly {time} is not possible. Our couriers deliver only in fixed windows: morning (9am–12pm), afternoon (12–4pm) or evening (4–8pm). {time} falls in the {slot} window. Shall we book {date}, {slot}? We'll tell the courier you prefer {time}. (Yes/No)",
+    hinglish: 'Maaf kijiye, exact {time} par delivery possible nahi hai. Courier sirf fixed time window mein deliver karta hai: subah (9–12), dopahar (12–4) ya shaam (4–8). {time} {slot} window mein aata hai. Kya {date} ko {slot} book kar dein? Hum courier ko bata denge ki aapko {time} pasand hai. (Haan/Nahi)',
+    hi: 'माफ़ कीजिए, ठीक {time} पर डिलीवरी संभव नहीं है। कूरियर सिर्फ़ तय समय-सीमा में डिलीवरी करता है: सुबह (9–12), दोपहर (12–4) या शाम (4–8)। {time} {slot} वाली सीमा में आता है। क्या {date} को {slot} बुक कर दें? हम कूरियर को बता देंगे कि आपको {time} पसंद है। (हाँ/नहीं)',
+    ta: 'மன்னிக்கவும், சரியாக {time}-க்கு டெலிவரி செய்ய இயலாது. கூரியர் குறிப்பிட்ட நேர இடைவெளிகளில் மட்டுமே டெலிவரி செய்வார்: காலை (9–12), மதியம் (12–4) அல்லது மாலை (4–8). {time} {slot} இடைவெளியில் வருகிறது. {date} அன்று {slot} பதிவு செய்யலாமா? நீங்கள் {time} விரும்புவதை கூரியரிடம் சொல்வோம். (ஆம்/இல்லை)',
   },
   confirm_reattempt: {
     en: "To confirm: we'll deliver your {brand} order on {date}, {slot}. Is that correct? (Yes/No)",

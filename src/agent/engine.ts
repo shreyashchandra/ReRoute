@@ -503,10 +503,11 @@ function evaluateReattempt(c: Conversation, p: Pending, out: string[]) {
   }
   addTimeline(c, 'SLOT_PROPOSED', { date: p.date, slot: p.slot, preferred_time: p.preferred_time });
   savePending(c, p, 'confirming');
-  const confirm = render('confirm_reattempt', lang, vars(c, { date: formatDate(p.date!, lang), slot: SLOT_LABEL[lang][p.slot] }));
-  // The TMS books slots, not times: say so plainly instead of silently dropping the customer's time.
-  const note = p.preferred_time ? render('exact_time_note', lang, { time: p.preferred_time, slot: SLOT_LABEL[lang][p.slot] }) + ' ' : '';
-  return botSay(c, note + confirm, out);
+  const v = { date: formatDate(p.date!, lang), slot: SLOT_LABEL[lang][p.slot] };
+  // The TMS books windows, not clock times: say plainly that the exact time isn't possible, list the
+  // windows, and offer the one the time falls in (the time still goes to the courier as a note).
+  if (p.preferred_time) return say(c, 'exact_time_not_possible', out, { ...v, time: p.preferred_time });
+  return say(c, 'confirm_reattempt', out, v);
 }
 
 async function evaluateAddress(c: Conversation, p: Pending, out: string[]) {
