@@ -68,7 +68,7 @@ export interface Metrics {
 export interface Health {
   ok: boolean;
   eval_hooks: boolean;
-  llm: { configured: boolean; mode: string; model: string; working: boolean | null; last_error: string | null };
+  llm: { configured: boolean; provider?: string; mode: string; model: string; working: boolean | null; last_error: string | null };
 }
 
 /** The server is a separate app. Set VITE_API_URL in client/.env (default: local server). */

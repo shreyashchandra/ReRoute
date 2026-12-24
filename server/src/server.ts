@@ -81,7 +81,7 @@ export async function buildServer() {
     ok: true,
     eval_hooks: config.evalHooks,
     poller: config.pollerEnabled,
-    llm: { configured: !!config.openaiApiKey, mode: config.llmMode, model: config.openaiModel, working: llmStatus.ok, last_error: llmStatus.last_error },
+    llm: { configured: !!config.openaiApiKey, provider: config.llmProviderName, mode: config.llmMode, model: config.openaiModel, working: llmStatus.ok, last_error: llmStatus.last_error },
   }));
 
   app.get('/', async () => ({ service: 'ndr-rescue-server', ui: config.clientOrigins[0], health: '/health' }));
@@ -270,7 +270,7 @@ export async function buildServer() {
 async function main() {
   const app = await buildServer();
   await app.listen({ port: config.port, host: '0.0.0.0' });
-  log.info('server.started', { port: config.port, eval_hooks: config.evalHooks, poller: config.pollerEnabled, llm: !!config.openaiApiKey });
+  log.info('server.started', { port: config.port, eval_hooks: config.evalHooks, poller: config.pollerEnabled, llm: config.openaiApiKey ? `${config.llmProvider}:${config.openaiModel}` : 'off' });
 
   setInterval(() => void runFollowUps().catch((e) => log.error('followups.failed', { err: String(e) })), config.schedulerTickSec * 1000).unref();
   if (config.pollerEnabled && config.tmsApiKey) {

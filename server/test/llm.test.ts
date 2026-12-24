@@ -2,6 +2,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { config } from '../src/config.js';
+import { llmClassify } from '../src/agent/llm.js';
 import { handleCustomerMessage, startConversation } from '../src/agent/engine.js';
 import { getConversation } from '../src/store.js';
 import type { FakeTms } from '../src/fake-tms/server.js';
@@ -12,6 +13,7 @@ let teardown: () => Promise<void>;
 let llm: Server;
 const prompts: string[] = [];
 let reply: Record<string, unknown> = { intent: 'reattempt', language: 'en', day_offset: 1, slot: 'evening' };
+let wrapInProse = false;
 
 beforeEach(async () => {
   ({ fake, teardown } = await setup());
@@ -23,7 +25,7 @@ beforeEach(async () => {
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(
         JSON.stringify({
-          choices: [{ message: { content: JSON.stringify(reply) } }],
+          choices: [{ message: { content: wrapInProse ? `Sure! Here is the JSON:\n\`\`\`json\n${JSON.stringify(reply)}\n\`\`\`` : JSON.stringify(reply) } }],
           usage: { prompt_tokens: 400, completion_tokens: 20 },
         }),
       );
@@ -36,6 +38,7 @@ beforeEach(async () => {
 afterEach(async () => {
   config.openaiApiKey = '';
   config.llmMode = 'primary';
+  wrapInProse = false;
   prompts.length = 0;
   await new Promise((r) => llm.close(r));
   await teardown();
@@ -97,4 +100,11 @@ it('primary mode: STOP never waits for the LLM', async () => {
   await handleCustomerMessage(s.conversation.id, 'STOP');
   expect(prompts).toHaveLength(0);
   expect(getConversation(s.conversation.id)!.state).toBe('opted_out');
+});
+
+it('reads JSON even when a model wraps it in prose or code fences (Llama, Gemini)', async () => {
+  wrapInProse = true;
+  reply = { intent: 'reattempt', language: 'hinglish', day_offset: 2, slot: 'morning' };
+  const r = await llmClassify('parso subah aana', {} as never, { reason: 'CUSTOMER_NOT_REACHABLE', awaiting: 'a day and slot' });
+  expect(r).toMatchObject({ intent: 'reattempt', language: 'hinglish', day_offset: 2, slot: 'morning' });
 });

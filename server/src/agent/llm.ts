@@ -48,7 +48,7 @@ export async function llmClassify(
       body: JSON.stringify({
         model: config.openaiModel,
         temperature: 0,
-        max_tokens: 80,
+        max_tokens: config.llmMaxTokens,
         response_format: { type: 'json_object' },
         messages: [
           { role: 'system', content: SYSTEM },
@@ -66,7 +66,11 @@ export async function llmClassify(
       choices: { message: { content: string } }[];
       usage?: { prompt_tokens: number; completion_tokens: number };
     };
-    const parsed = JSON.parse(data.choices[0].message.content) as Partial<LlmResult>;
+    // Some models wrap JSON in ``` fences or add a sentence: take the first {...} block.
+    const content = data.choices?.[0]?.message?.content ?? '';
+    const json = content.match(/\{[\s\S]*\}/)?.[0];
+    if (!json) throw new Error('no JSON in model reply');
+    const parsed = JSON.parse(json) as Partial<LlmResult>;
     llmStatus.ok = true;
     llmStatus.last_error = null;
     llmStatus.at = Date.now();

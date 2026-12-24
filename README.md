@@ -15,7 +15,7 @@ There are two separate apps. Each has its own `package.json`, dependencies and `
 ```bash
 cd server
 npm install
-cp .env.example .env        # set TMS_API_KEY (and optionally OPENAI_API_KEY)
+cp .env.example .env        # set TMS_API_KEY (and optionally an AI provider key)
 npm run dev                 # or: npm run build && npm start
 ```
 
@@ -81,7 +81,7 @@ Run these inside `server/`.
 npm test                  # 111 tests: extraction in 4 languages, TMS client, engine, HTTP hooks, LLM masking, eval
 npm run eval              # 300 sample conversations against a fake TMS → eval/out/report.md
 npm run eval -- --chaos   # same, with 20% 500s and 30% lost write responses
-npm run eval -- --llm     # allow the OpenAI fallback (needs OPENAI_API_KEY)
+npm run eval -- --llm     # use the configured AI provider too (needs LLM_API_KEY)
 ```
 
 Current results:
@@ -110,7 +110,8 @@ See [server/.env.example](server/.env.example) and [client/.env.example](client/
 - `TMS_API_KEY`: this deployment's own tenant key.
 - `EVAL_HOOKS`: turns on the test hooks.
 - `POLLER_ENABLED`: turns on polling of the NDR feed.
-- `OPENAI_API_KEY` / `OPENAI_MODEL` / `LLM_MODE`: ChatGPT reads every message (`primary`, the default) or only what the rules can't (`fallback`). Optional: without a key it runs on rules only.
+- `LLM_PROVIDER` / `LLM_API_KEY`: the AI that reads customer messages. Any OpenAI-compatible provider works: `openai` (paid), `groq`, `gemini` or `openrouter` (free tiers), or `ollama` (free, local). `LLM_MODEL` and `LLM_BASE_URL` override the defaults. Optional: without a key it runs on rules only. Older `OPENAI_API_KEY` / `OPENAI_MODEL` still work for OpenAI.
+- `LLM_MODE`: the AI reads every message (`primary`, the default) or only what the rules can't (`fallback`).
 - `REMINDER_AFTER_MIN` / `HANDOFF_AFTER_MIN`: follow-up timing.
 - `OPS_PASSWORD`: when set, the ops console asks for this password (sent as a Bearer token).
 - `CLIENT_ORIGIN`: the client's address, allowed by CORS (default `http://localhost:5173`).
@@ -118,7 +119,7 @@ See [server/.env.example](server/.env.example) and [client/.env.example](client/
 ## Deploy
 No Docker needed. Deploy two services:
 
-- **Server:** any Node 22 host. Build with `npm ci && npm run build`, start with `npm start`. It needs a persistent disk for the SQLite file (`DB_PATH`). Set `TMS_API_KEY`, `EVAL_HOOKS=1`, `CLIENT_ORIGIN` (the client's URL) and, optionally, `OPENAI_API_KEY` and `OPS_PASSWORD`.
+- **Server:** any Node 22 host. Build with `npm ci && npm run build`, start with `npm start`. It needs a persistent disk for the SQLite file (`DB_PATH`). Set `TMS_API_KEY`, `EVAL_HOOKS=1`, `CLIENT_ORIGIN` (the client's URL) and, optionally, `LLM_PROVIDER` + `LLM_API_KEY` and `OPS_PASSWORD`.
 - **Client:** any static host (Render static site, Netlify, Vercel, S3). Build with `npm ci && npm run build`, publish `dist/`, and rewrite all paths to `index.html`. Set `VITE_API_URL` to the server's URL at build time.
 
 [render.yaml](render.yaml) sets up both on Render in one go.

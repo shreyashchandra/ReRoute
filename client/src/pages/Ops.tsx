@@ -64,7 +64,7 @@ function MetricsRow({ m }: { m: Metrics | null }) {
         ['Needs desk', String(m.needs_ops), 'handed to a person'],
         ['Opted out', String(m.opted_out), `${m.closed_abusive} closed (abuse)`],
         ['Time to resolve', m.median_minutes_to_resolve == null ? '–' : `${Math.round(m.median_minutes_to_resolve)}m`, 'median'],
-        ['Cost / rescue', inr(m.cost.per_rescued_inr), `${m.cost.llm_calls} ChatGPT calls`],
+        ['Cost / rescue', inr(m.cost.per_rescued_inr), `${m.cost.llm_calls} AI calls`],
       ]
     : [];
   return (
@@ -83,16 +83,17 @@ function MetricsRow({ m }: { m: Metrics | null }) {
 function LlmBadge({ h }: { h: Health | null }) {
   if (!h) return null;
   const l = h.llm;
-  if (!l.configured) return <span className="llm-status off">ChatGPT off · rules only</span>;
+  const name = l.provider ?? 'AI';
+  if (!l.configured) return <span className="llm-status off">AI off · rules only</span>;
   if (l.working === false)
     return (
       <span className="llm-status bad" title={l.last_error ?? ''}>
-        ChatGPT failing · {l.last_error ?? 'error'} · using rules
+        {name} failing · {l.last_error ?? 'error'} · using rules
       </span>
     );
   return (
     <span className="llm-status ok">
-      ChatGPT {l.working ? 'working' : 'ready'} · {l.model}
+      {name} {l.working ? 'working' : 'ready'} · {l.model}
     </span>
   );
 }
@@ -371,7 +372,7 @@ function Console() {
           {!c ? (
             <div className="empty" style={{ margin: 'auto' }}>
               <h3>Pick a conversation</h3>
-              <p>See the chat, what ChatGPT understood, and every TMS write.</p>
+              <p>See the chat, what the AI understood, and every TMS write.</p>
             </div>
           ) : (
             <>
@@ -400,7 +401,7 @@ function Console() {
                   {c.city && <span><b>City</b>{c.city}</span>}
                   {c.phone && <span><b>Phone</b>{c.phone}</span>}
                   <span><b>Language</b>{LANGS[c.language]}</span>
-                  {c.llm_calls > 0 && <span><b>ChatGPT</b>{c.llm_calls} calls · {inr(c.llm_cost_inr)}</span>}
+                  {c.llm_calls > 0 && <span><b>AI</b>{c.llm_calls} calls · {inr(c.llm_cost_inr)}</span>}
                   {outcomeLabel(c) && <span><b>Outcome</b>{outcomeLabel(c)}</span>}
                 </div>
                 {!done && (
