@@ -379,7 +379,7 @@ function Console() {
                 <div className="title">
                   <h2>{c.customer_name ?? 'Customer'}</h2>
                   <span className={`pill s-${c.state}`}>{STATE_LABEL[c.state]}</span>
-                  {c.handoff_reason && <span className="pill s-handed_off">{c.handoff_reason}</span>}
+                  {c.handoff_reason && <span className="pill s-handed_off">{c.handoff_reason === 'ended_by_customer' ? 'Ended by customer' : c.handoff_reason.replaceAll('_', ' ')}</span>}
                   <span style={{ flex: 1 }} />
                   {c.takeover ? (
                     <button className="btn btn-sm" disabled={busy} onClick={() => run(() => api(`/api/ops/conversations/${c.id}/release`, { body: {} }), 'Handed back to the bot')}>

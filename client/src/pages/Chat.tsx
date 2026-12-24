@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, LANGS, REASONS, STATE_LABEL, type Lang, type Message, type State } from '../api';
 import { Bubble, Icon, SiteNav, Typing, WaHeader } from '../components/ui';
 import { suggestionsFor } from '../suggestions';
@@ -16,6 +16,9 @@ interface ChatData {
 
 export default function Chat() {
   const { id = '' } = useParams();
+  const nav = useNavigate();
+  const [asking, setAsking] = useState(false);
+  const [ending, setEnding] = useState(false);
   const [data, setData] = useState<ChatData | null>(null);
   const [missing, setMissing] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
@@ -55,6 +58,19 @@ export default function Chat() {
     }
   }
 
+  const goBack = () => (window.history.length > 1 ? nav(-1) : nav('/try'));
+
+  async function endChat() {
+    setEnding(true);
+    try {
+      await api(`/api/chat/${id}/close`, { body: {} });
+      await load();
+    } finally {
+      setEnding(false);
+      setAsking(false);
+    }
+  }
+
   if (missing)
     return (
       <div className="page">
@@ -68,8 +84,13 @@ export default function Chat() {
       </div>
     );
 
-  const optedOut = data?.state === 'opted_out';
-  const chips = data ? suggestionsFor(data.reason_code, data.language, data.state === 'confirming') : [];
+  const finished = !!data && ['resolved', 'closed', 'opted_out'].includes(data.state);
+  const chips = data && !finished ? suggestionsFor(data.reason_code, data.language, data.state === 'confirming') : [];
+  const endedNote: Record<string, string> = {
+    resolved: 'All done. This chat is complete.',
+    closed: 'This chat has ended.',
+    opted_out: 'You opted out. No more messages will be sent.',
+  };
 
   return (
     <div className="page">
@@ -78,14 +99,25 @@ export default function Chat() {
         <div className="chat-layout">
           <div className="phone">
             <div className="phone-screen">
-              <WaHeader title={data ? `${data.brand} · via Dellivery` : 'Loading…'} sub={data ? `AWB ${data.awb}` : ''} />
+              <WaHeader
+                title={data ? `${data.brand} · via Dellivery` : 'Loading…'}
+                sub={data ? `AWB ${data.awb}` : ''}
+                onBack={goBack}
+                right={
+                  data && !finished ? (
+                    <button type="button" className="wa-end" onClick={() => setAsking(true)} disabled={!!pending || ending}>
+                      End chat
+                    </button>
+                  ) : null
+                }
+              />
               <div className="wa-body" ref={body} aria-live="polite">
                 {data?.messages.map((m, i) => <Bubble key={m.id ?? i} m={m} />)}
                 {pending && <Bubble m={{ sender: 'customer', text: pending, at: Date.now() }} />}
                 {pending && <Typing />}
-                {optedOut && <div className="msg sys">You opted out. No more messages will be sent.</div>}
+                {data && finished && <div className="msg sys">{endedNote[data.state]}</div>}
               </div>
-              {!optedOut && chips.length > 0 && (
+              {chips.length > 0 && (
                 <div className="chips" aria-label="Suggested replies">
                   {chips.map((c) => (
                     <button key={c} className="chip" title={c} onClick={() => send(c)} disabled={!!pending}>
@@ -94,18 +126,46 @@ export default function Chat() {
                   ))}
                 </div>
               )}
-              <form
-                className="wa-input"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void send(text);
-                }}
-              >
-                <input ref={input} value={text} onChange={(e) => setText(e.target.value)} placeholder={optedOut ? 'Opted out' : 'Type a message'} aria-label="Message" disabled={optedOut} autoFocus />
-                <button className="wa-send" disabled={!text.trim() || !!pending || optedOut} aria-label="Send">
-                  {Icon.send}
-                </button>
-              </form>
+              {finished ? (
+                <div className="wa-ended">
+                  <span>{data && endedNote[data.state]}</span>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <Link to="/try" className="btn btn-sm btn-primary">
+                      Start a new conversation
+                    </Link>
+                    <Link to="/" className="btn btn-sm">
+                      Home
+                    </Link>
+                  </div>
+                </div>
+              ) : (
+                <form
+                  className="wa-input"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void send(text);
+                  }}
+                >
+                  <input ref={input} value={text} onChange={(e) => setText(e.target.value)} placeholder="Type a message" aria-label="Message" autoFocus />
+                  <button className="wa-send" disabled={!text.trim() || !!pending} aria-label="Send">
+                    {Icon.send}
+                  </button>
+                </form>
+              )}
+              {asking && (
+                <div className="confirm-sheet" onClick={() => setAsking(false)}>
+                  <div className="sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="End this chat?">
+                    <h4>End this chat?</h4>
+                    <p>The bot will stop messaging about this delivery. Nothing changes in the TMS, and the NDR desk can still follow up.</p>
+                    <button className="btn btn-danger" onClick={endChat} disabled={ending}>
+                      {ending ? 'Ending…' : 'End chat'}
+                    </button>
+                    <button className="btn btn-ghost" onClick={() => setAsking(false)}>
+                      Keep chatting
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 

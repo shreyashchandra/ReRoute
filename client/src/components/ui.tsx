@@ -1,3 +1,4 @@
+import type React from 'react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { PRODUCT, CLIENT } from '../brand';
@@ -87,6 +88,7 @@ export const Icon = {
   lock: <I d={<><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 018 0v4" /></>} />,
   pin: <I d={<><path d="M12 22s7-6.2 7-12a7 7 0 10-14 0c0 5.8 7 12 7 12z" /><circle cx="12" cy="10" r="2.5" /></>} />,
   arrow: <I size={16} d={<path d="M5 12h14M13 6l6 6-6 6" />} />,
+  back: <I size={20} d={<path d="M19 12H5M11 18l-6-6 6-6" />} />,
   stop: <I d={<><circle cx="12" cy="12" r="9" /><path d="M5.5 5.5l13 13" /></>} />,
 };
 
@@ -114,14 +116,20 @@ export function Typing() {
   );
 }
 
-export function WaHeader({ title, sub }: { title: string; sub: string }) {
+export function WaHeader({ title, sub, onBack, right }: { title: string; sub: string; onBack?: () => void; right?: React.ReactNode }) {
   return (
     <div className="wa-head">
+      {onBack && (
+        <button type="button" className="wa-icon-btn" onClick={onBack} aria-label="Go back" title="Go back">
+          {Icon.back}
+        </button>
+      )}
       <div className="wa-avatar">{CLIENT[0]}</div>
-      <div>
+      <div style={{ flex: 1, minWidth: 0 }}>
         <div className="wa-title">{title}</div>
         <div className="wa-sub">{sub}</div>
       </div>
+      {right}
     </div>
   );
 }

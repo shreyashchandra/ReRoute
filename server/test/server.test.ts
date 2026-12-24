@@ -71,3 +71,22 @@ describe('separate client: CORS and ops password', () => {
     }
   });
 });
+
+describe('customer ends the chat', () => {
+  it('closes the conversation, logs it, and stops the reminder', async () => {
+    const ndr = fake.makeNdr(KEY, { reason_code: 'CUSTOMER_NOT_REACHABLE' });
+    const s = (await app.inject({ method: 'POST', url: '/api/eval/conversations', payload: { awb: ndr.awb, tms_api_key: KEY } })).json();
+    const r = await app.inject({ method: 'POST', url: `/api/chat/${s.conversation_id}/close` });
+    expect(r.json()).toEqual({ state: 'closed', changed: true });
+    const again = await app.inject({ method: 'POST', url: `/api/chat/${s.conversation_id}/close` });
+    expect(again.json()).toEqual({ state: 'closed', changed: false });
+
+    const d = (await app.inject({ url: `/api/eval/conversations/${s.conversation_id}` })).json();
+    expect(d.timeline.map((e: { event: string }) => e.event)).toContain('CHAT_ENDED_BY_CUSTOMER');
+    expect(fake.reattemptsFor(KEY, ndr.awb)).toBe(0);
+
+    const adv = (await app.inject({ method: 'POST', url: `/api/eval/conversations/${s.conversation_id}/advance`, payload: { minutes: 180 } })).json();
+    expect(adv.messages).toHaveLength(0); // no reminder after the customer ended it
+    expect((await app.inject({ method: 'POST', url: '/api/chat/nope/close' })).statusCode).toBe(404);
+  });
+});

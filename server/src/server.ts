@@ -11,7 +11,7 @@ import { computeMetrics } from './metrics.js';
 import { isPolling, onWebhook, pollOnce } from './intake.js';
 import { getConversation, getMessages, getTimeline, listConversations, outcomeOf, pendingOf, type Conversation } from './store.js';
 import { writesFor } from './writeback.js';
-import { agentAction, agentMessage, handleCustomerMessage, NotFoundError, runFollowUps, setTakeover, startConversation } from './agent/engine.js';
+import { agentAction, agentMessage, endByCustomer, handleCustomerMessage, NotFoundError, runFollowUps, setTakeover, startConversation } from './agent/engine.js';
 import { getTms, TmsError } from './tms/client.js';
 import { allBrandConfigs } from './agent/brands.js';
 import { llmStatus } from './agent/llm.js';
@@ -148,6 +148,14 @@ export async function buildServer() {
     try {
       const msgs = await handleCustomerMessage((req.params as { id: string }).id, b.text.slice(0, 1000));
       return { messages: msgs.map((text) => ({ text })) };
+    } catch (e) {
+      return errorReply(reply, e);
+    }
+  });
+
+  app.post('/api/chat/:id/close', async (req, reply) => {
+    try {
+      return await endByCustomer((req.params as { id: string }).id);
     } catch (e) {
       return errorReply(reply, e);
     }

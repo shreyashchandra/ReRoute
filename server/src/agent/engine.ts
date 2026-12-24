@@ -680,6 +680,23 @@ export async function runFollowUps(): Promise<number> {
   return acted;
 }
 
+/**
+ * The customer ends the chat from their side. No message is sent and nothing is written to the TMS:
+ * the NDR stays open for the desk, but the bot stops (no reminder, no hand-off timer).
+ */
+export function endByCustomer(id: string) {
+  return withLock(id, async () => {
+    const c = getConversation(id);
+    if (!c) throw new NotFoundError('conversation not found');
+    if (['resolved', 'opted_out', 'closed'].includes(c.state)) return { state: c.state, changed: false };
+    const previous = c.state;
+    setState(c, { state: 'closed', handoff_reason: 'ended_by_customer' });
+    addTimeline(c, 'CHAT_ENDED_BY_CUSTOMER', { previous_state: previous });
+    emit(id);
+    return { state: 'closed' as const, changed: true };
+  });
+}
+
 // ---------- ops actions ----------
 
 export function setTakeover(id: string, on: boolean, who = 'ops') {
