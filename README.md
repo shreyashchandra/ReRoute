@@ -123,5 +123,3 @@ No Docker needed. Deploy two services:
 - **Client:** any static host (Render static site, Netlify, Vercel, S3). Build with `npm ci && npm run build`, publish `dist/`, and rewrite all paths to `index.html`. Set `VITE_API_URL` to the server's URL at build time.
 
 [render.yaml](render.yaml) sets up both on Render in one go.
-
-BUILD BY
