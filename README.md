@@ -119,7 +119,7 @@ See [server/.env.example](server/.env.example) and [client/.env.example](client/
 ## Deploy
 No Docker needed. Deploy two services:
 
-- **Server:** any Node 22 host. Build with `npm ci && npm run build`, start with `npm start`. It needs a persistent disk for the SQLite file (`DB_PATH`). Set `TMS_API_KEY`, `EVAL_HOOKS=1`, `CLIENT_ORIGIN` (the client's URL) and, optionally, `LLM_PROVIDER` + `LLM_API_KEY` and `OPS_PASSWORD`.
+- **Server:** any Node 22 host. Build with `npm ci && npm run build`, start with `npm start`. Keep data between restarts by pointing `DB_PATH` at a persistent disk; without one the SQLite file starts empty on every restart. Set `TMS_API_KEY`, `EVAL_HOOKS=1`, `CLIENT_ORIGIN` (the client's URL) and, optionally, `LLM_PROVIDER` + `LLM_API_KEY` and `OPS_PASSWORD`.
 - **Client:** any static host (Render static site, Netlify, Vercel, S3). Build with `npm ci && npm run build`, publish `dist/`, and rewrite all paths to `index.html`. Set `VITE_API_URL` to the server's URL at build time.
 
-[render.yaml](render.yaml) sets up both on Render in one go.
+[render.yaml](render.yaml) sets up both on Render's free plan (no disk, so data resets on restart, and the server sleeps after 15 minutes idle). You can also create the two services by hand with the same settings.

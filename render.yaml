@@ -4,19 +4,13 @@ services:
     name: ndr-rescue-server
     runtime: node
     rootDir: server
-    plan: starter
+    plan: free # no card needed; sleeps after 15 min idle, database resets on each deploy/restart
     buildCommand: npm ci && npm run build
     startCommand: npm start
     healthCheckPath: /health
-    disk:
-      name: data
-      mountPath: /var/data
-      sizeGB: 1
     envVars:
       - key: NODE_VERSION
         value: "22.13.0"
-      - key: DB_PATH
-        value: /var/data/app.db
       - key: EVAL_HOOKS
         value: "1"
       - key: POLLER_ENABLED
