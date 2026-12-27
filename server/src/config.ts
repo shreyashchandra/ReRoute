@@ -10,7 +10,7 @@ const num = (v: string | undefined, d: number) => (v === undefined || v === '' ?
  */
 export const LLM_PRESETS = {
   openai: { name: 'ChatGPT', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', maxTokens: 80, inUsdPer1M: 0.15, outUsdPer1M: 0.6 },
-  groq: { name: 'Groq', baseUrl: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile', maxTokens: 200, inUsdPer1M: 0, outUsdPer1M: 0 },
+  groq: { name: 'Groq', baseUrl: 'https://api.groq.com/openai/v1', model: 'qwen/qwen3.8-27b', maxTokens: 200, inUsdPer1M: 0, outUsdPer1M: 0 },
   gemini: { name: 'Gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-flash-latest', maxTokens: 1024, inUsdPer1M: 0, outUsdPer1M: 0 },
   openrouter: { name: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', model: 'meta-llama/llama-3.3-70b-instruct:free', maxTokens: 200, inUsdPer1M: 0, outUsdPer1M: 0 },
   ollama: { name: 'Ollama (local)', baseUrl: 'http://localhost:11434/v1', model: 'qwen2.5:3b', maxTokens: 200, inUsdPer1M: 0, outUsdPer1M: 0 },
